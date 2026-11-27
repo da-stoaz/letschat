@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { BASE, DB, issuerOf } from './harness'
+import { BASE, DB, MODULE_BIN, issuerOf } from './harness'
 
 // Publish the module to the throwaway test database with a clean slate before
 // the suite runs. `--delete-data` is safe here ONLY because DB is the dedicated
@@ -17,9 +17,7 @@ export default async function setup(): Promise<void> {
   // than shell input.
   execFileSync(
     'spacetime',
-    ['publish', '--server', BASE, DB,
-      ...(process.env.STDB_MODULE_BIN ? ['--bin-path', process.env.STDB_MODULE_BIN] : ['--module-path', 'server']),
-      '--delete-data', '--yes'],
+    ['publish', '--server', BASE, DB, '--bin-path', process.env.STDB_MODULE_BIN ? MODULE_BIN : buildModule(), '--delete-data', '--yes'],
     { stdio: 'inherit', cwd: process.cwd() },
   )
 
@@ -33,4 +31,20 @@ export default async function setup(): Promise<void> {
     ['call', '-s', BASE, DB, 'set_trusted_issuer', JSON.stringify({ some: issuerOf(token) })],
     { stdio: 'inherit' },
   )
+}
+
+/**
+ * The plain cargo artifact, exactly what CI tests and the production image
+ * ships. `spacetime publish --module-path` would also run whatever `wasm-opt`
+ * is on PATH, and newer binaryen releases (133+) emit a compact import
+ * encoding SpacetimeDB 2.10 cannot parse ("invalid leading byte (0x7f) for
+ * external kind").
+ */
+function buildModule(): string {
+  execFileSync(
+    'cargo',
+    ['build', '--manifest-path', 'server/Cargo.toml', '--target', 'wasm32-unknown-unknown', '--release'],
+    { stdio: 'inherit', cwd: process.cwd() },
+  )
+  return MODULE_BIN
 }

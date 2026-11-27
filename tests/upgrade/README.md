@@ -4,7 +4,7 @@ Requires Docker, Python 3 and SpacetimeDB CLI 2.10.1. Build candidate images fro
 this checkout, then run the test:
 
 ```console
-spacetime build --module-path server
+bun run spacetime:build
 docker build -f server/Dockerfile.module -t ghcr.io/da-stoaz/letschat-module:archive-recovery server
 docker build -f core-api/Dockerfile -t ghcr.io/da-stoaz/letschat-core-api:archive-recovery core-api
 docker build -f archive-worker/Dockerfile -t ghcr.io/da-stoaz/letschat-archive-worker:archive-recovery .

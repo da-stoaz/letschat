@@ -25,7 +25,11 @@ bun run services:up
 bun run test:security
 ```
 
-The `spacetime` CLI must be on `PATH`. Override the target only with another
+The `spacetime` CLI and the Rust `wasm32-unknown-unknown` target must be
+available. The setup builds the module with plain `cargo build` and publishes
+that file, like CI and the production image; it never runs a local `wasm-opt`
+(binaryen 133+ output is rejected by SpacetimeDB 2.10). `STDB_MODULE_BIN` skips
+the build and publishes a given file instead. Override the target only with another
 throwaway database:
 
 ```bash
