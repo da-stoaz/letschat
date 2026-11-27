@@ -4,6 +4,7 @@ import { useFriendsStore } from '../../stores/friendsStore'
 import { useGroupStore, groupLabel } from '../../stores/groupStore'
 import { useUsersStore } from '../../stores/usersStore'
 import { sameIdentity } from '../../lib/spacetimedb/mappers'
+import { parseMessageAttachments } from '../chat/attachmentPayload'
 import type { GroupConversation, Identity, User } from '../../types/domain'
 
 export interface Person {
@@ -65,4 +66,40 @@ export function useGroupLabels(): Record<number, string> {
       return groupLabel(group, others)
     }
   }, [groups, me, membersByGroup, users])
+}
+
+export interface GroupRowData {
+  group: GroupConversation
+  label: string
+  preview: string
+  /** Last message, or creation for an empty group — for sorting with DMs. */
+  activeAt: string
+  unread: number
+}
+
+function preview(content: string): string {
+  const { text, attachments } = parseMessageAttachments(content)
+  return text.trim() || (attachments.length > 0 ? 'Attachment' : '')
+}
+
+/** The caller's groups as conversation rows; empty on servers without group DMs. */
+export function useGroupRows(): GroupRowData[] {
+  const supported = useGroupStore((s) => s.supported)
+  const groups = useGroupStore((s) => s.groups)
+  const messagesByGroup = useGroupStore((s) => s.messagesByGroup)
+  const unreadByGroup = useGroupStore((s) => s.unreadByGroup)
+  const labels = useGroupLabels()
+  return useMemo(() => {
+    if (!supported) return []
+    return groups.map((group) => {
+      const last = messagesByGroup[group.id]?.at(-1) ?? null
+      return {
+        group,
+        label: labels[group.id] ?? 'Group',
+        preview: last ? preview(last.content) : '',
+        activeAt: last?.sentAt ?? group.createdAt,
+        unread: unreadByGroup[group.id] ?? 0,
+      }
+    })
+  }, [groups, labels, messagesByGroup, supported, unreadByGroup])
 }

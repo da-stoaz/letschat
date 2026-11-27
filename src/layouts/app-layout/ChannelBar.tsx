@@ -32,6 +32,7 @@ export function ChannelBar({
   activeDmIdentity,
   dmCallActiveByIdentity,
   onOpenDmContact,
+  onOpenCompose,
 }: ChannelBarProps) {
   if (activeServerId) {
     return (
@@ -68,6 +69,7 @@ export function ChannelBar({
       dmCallActiveByIdentity={dmCallActiveByIdentity}
       onOpenFriends={onOpenFriends}
       onOpenDmContact={onOpenDmContact}
+      onOpenCompose={onOpenCompose}
     />
   )
 }

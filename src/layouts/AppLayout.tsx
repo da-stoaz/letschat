@@ -23,7 +23,7 @@ import { formatDmPreview } from '../features/dm/systemMessages'
 import { useLiveKitRoom } from '../lib/livekit'
 import { reducers } from '../lib/spacetimedb'
 import { syncUnreadBadgeCount } from '../lib/notifications'
-import { ComposeDmDialog } from './app-layout/ComposeDmDialog'
+import { GroupPickerDialog } from '../features/groups/GroupPickerDialog'
 import { LayoutModals, type MemberActionModal } from './app-layout/LayoutModals'
 import { MemberPanel } from './app-layout/MemberPanel'
 import { ActiveCallCard } from './app-layout/ActiveCallCard'
@@ -602,6 +602,7 @@ export function AppLayout() {
       activeDmIdentity={activeDmIdentity}
       dmCallActiveByIdentity={dmCallActiveByIdentity}
       onOpenDmContact={(identity) => navigate(`/app/dm/${identity}`)}
+      onOpenCompose={() => setShowComposeDm(true)}
     />
   )
   const memberPanel = (
@@ -745,12 +746,7 @@ export function AppLayout() {
         onServerLeft={onServerLeft}
       />
 
-      <ComposeDmDialog
-        open={showComposeDm}
-        onOpenChange={setShowComposeDm}
-        friends={dmFriendsWithPresence}
-        onSelectFriend={(identity) => navigate(`/app/dm/${identity}`)}
-      />
+      <GroupPickerDialog open={showComposeDm} onOpenChange={setShowComposeDm} mode={{ kind: 'create' }} />
     </>
   )
 }

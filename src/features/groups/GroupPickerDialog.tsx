@@ -36,12 +36,12 @@ function waitForCreatedGroup(before: Set<number>, owner: Identity | null): Promi
 export const MAX_GROUP_MEMBERS = 10
 
 type Mode =
-  | { kind: 'create'; preselected?: Identity[] }
+  | { kind: 'create' }
   | { kind: 'add'; groupId: number; memberIdentities: Identity[] }
 
 /**
- * Pick friends for a new group, or to add to an existing one. A new group
- * needs at least two others (3 people); the cap is 10 including you.
+ * "New message": one friend opens the DM, two or more create a group (3–10
+ * people including you). In `add` mode, adds friends to an existing group.
  */
 export function GroupPickerDialog({ open, onOpenChange, mode }: {
   open: boolean
@@ -52,7 +52,8 @@ export function GroupPickerDialog({ open, onOpenChange, mode }: {
   const friends = useAcceptedFriends()
   const [query, setQuery] = useState('')
   const [name, setName] = useState('')
-  const [picked, setPicked] = useState<Identity[]>(mode.kind === 'create' ? mode.preselected ?? [] : [])
+  const [picked, setPicked] = useState<Identity[]>([])
+  const groupsSupported = useGroupStore((s) => s.supported)
   const [pending, setPending] = useState(false)
 
   const existing = useMemo(
@@ -65,9 +66,10 @@ export function GroupPickerDialog({ open, onOpenChange, mode }: {
     return needle ? candidates.filter((f) => `${f.label} ${f.username}`.toLowerCase().includes(needle)) : candidates
   }, [candidates, query])
 
-  const slots = MAX_GROUP_MEMBERS - (mode.kind === 'add' ? mode.memberIdentities.length : 1)
-  const tooFew = mode.kind === 'create' ? picked.length < 2 : picked.length < 1
+  // A server without group DMs still offers one-to-one messages.
+  const slots = !groupsSupported ? 1 : MAX_GROUP_MEMBERS - (mode.kind === 'add' ? mode.memberIdentities.length : 1)
   const full = picked.length >= slots
+  const opensDm = mode.kind === 'create' && picked.length === 1
 
   const reset = () => {
     setQuery('')
@@ -78,7 +80,9 @@ export function GroupPickerDialog({ open, onOpenChange, mode }: {
   const submit = async () => {
     setPending(true)
     try {
-      if (mode.kind === 'create') {
+      if (opensDm) {
+        navigate(`/app/dm/${picked[0]}`)
+      } else if (mode.kind === 'create') {
         const before = new Set(useGroupStore.getState().groups.map((g) => g.id))
         await reducers.createGroup(picked, name)
         const created = await waitForCreatedGroup(before, useConnectionStore.getState().identity)
@@ -100,10 +104,10 @@ export function GroupPickerDialog({ open, onOpenChange, mode }: {
     <Dialog open={open} onOpenChange={(next) => { if (!next) reset(); onOpenChange(next) }}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>{mode.kind === 'create' ? 'New group' : 'Add people'}</DialogTitle>
+          <DialogTitle>{mode.kind === 'create' ? 'New message' : 'Add people'}</DialogTitle>
         </DialogHeader>
 
-        {mode.kind === 'create' ? (
+        {mode.kind === 'create' && picked.length >= 2 ? (
           <Input
             value={name}
             onChange={(event) => setName(event.target.value)}
@@ -154,7 +158,8 @@ export function GroupPickerDialog({ open, onOpenChange, mode }: {
               )
             }) : (
               <p className="px-2 py-4 text-xs text-muted-foreground">
-                {candidates.length === 0 ? 'Only friends can be added to a group.' : 'No matching friends found.'}
+                {candidates.length > 0 ? 'No matching friends found.'
+                  : mode.kind === 'create' ? 'Add friends to start a conversation.' : 'Only friends can be added to a group.'}
               </p>
             )}
           </div>
@@ -162,10 +167,10 @@ export function GroupPickerDialog({ open, onOpenChange, mode }: {
 
         <div className="flex items-center justify-between gap-2">
           <p className="text-xs text-muted-foreground">
-            {full ? `Groups are limited to ${MAX_GROUP_MEMBERS} people.` : mode.kind === 'create' && tooFew ? 'Pick at least two friends.' : null}
+            {full && groupsSupported ? `Groups are limited to ${MAX_GROUP_MEMBERS} people.` : null}
           </p>
-          <Button disabled={tooFew || pending} onClick={() => void submit()}>
-            {pending ? 'Working…' : mode.kind === 'create' ? 'Create group' : 'Add'}
+          <Button disabled={picked.length === 0 || pending} onClick={() => void submit()}>
+            {pending ? 'Working…' : mode.kind === 'add' ? 'Add' : picked.length >= 2 ? 'Create group' : 'Open chat'}
           </Button>
         </div>
       </DialogContent>
