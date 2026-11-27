@@ -1,4 +1,4 @@
-import { UsersIcon } from 'lucide-react'
+import { UsersIcon, Volume2Icon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import type { GroupRowData } from './people'
 
@@ -16,6 +16,11 @@ export function GroupRow({ row, active, onOpen }: { row: GroupRowData; active: b
         <span className="block truncate text-sm font-medium">{row.label}</span>
         {row.preview ? <span className="block truncate text-xs text-muted-foreground">{row.preview}</span> : null}
       </span>
+      {row.inCall ? (
+        <span className="inline-flex items-center gap-1 rounded-md bg-muted/70 px-1.5 py-0.5 text-[11px] text-foreground" title="In call">
+          <Volume2Icon className="size-3" />
+        </span>
+      ) : null}
       {row.unread > 0 ? (
         <span className="inline-flex min-w-5 justify-center rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-medium text-primary-foreground">{row.unread}</span>
       ) : null}

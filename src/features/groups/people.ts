@@ -5,6 +5,7 @@ import { useGroupStore, groupLabel } from '../../stores/groupStore'
 import { useUsersStore } from '../../stores/usersStore'
 import { sameIdentity } from '../../lib/spacetimedb/mappers'
 import { parseMessageAttachments } from '../chat/attachmentPayload'
+import { formatDmPreview } from '../dm/systemMessages'
 import type { GroupConversation, Identity, User } from '../../types/domain'
 
 export interface Person {
@@ -75,10 +76,11 @@ export interface GroupRowData {
   /** Last message, or creation for an empty group — for sorting with DMs. */
   activeAt: string
   unread: number
+  inCall: boolean
 }
 
 function preview(content: string): string {
-  const { text, attachments } = parseMessageAttachments(content)
+  const { text, attachments } = parseMessageAttachments(formatDmPreview(content))
   return text.trim() || (attachments.length > 0 ? 'Attachment' : '')
 }
 
@@ -88,6 +90,7 @@ export function useGroupRows(): GroupRowData[] {
   const groups = useGroupStore((s) => s.groups)
   const messagesByGroup = useGroupStore((s) => s.messagesByGroup)
   const unreadByGroup = useGroupStore((s) => s.unreadByGroup)
+  const voiceByGroup = useGroupStore((s) => s.voiceByGroup)
   const labels = useGroupLabels()
   return useMemo(() => {
     if (!supported) return []
@@ -99,7 +102,8 @@ export function useGroupRows(): GroupRowData[] {
         preview: last ? preview(last.content) : '',
         activeAt: last?.sentAt ?? group.createdAt,
         unread: unreadByGroup[group.id] ?? 0,
+        inCall: (voiceByGroup[group.id] ?? []).length > 0,
       }
     })
-  }, [groups, labels, messagesByGroup, supported, unreadByGroup])
+  }, [groups, labels, messagesByGroup, supported, unreadByGroup, voiceByGroup])
 }

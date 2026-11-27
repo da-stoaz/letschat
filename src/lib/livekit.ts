@@ -9,6 +9,7 @@ import { useDmVoiceSessionStore } from '../stores/dmVoiceSessionStore'
 import { useServerConfigStore } from '../stores/serverConfigStore'
 import { useVoiceStore } from '../stores/voiceStore'
 import { useDmVoiceStore } from '../stores/dmVoiceStore'
+import { useGroupStore } from '../stores/groupStore'
 import { clearCallReload, saveCallReload, takeCallReload, type CallTarget, type CallAudioState } from '../features/voice/callReload'
 import { toast } from 'sonner'
 import type { Identity } from '../types/domain'
@@ -782,6 +783,11 @@ async function waitForCallStep<T>(attempt: CallAttempt, step: Promise<T>): Promi
   }
 }
 
+/** Channel and group calls live in the voice session; 1:1 calls in the DM session. */
+function installedRoom(target: CallTarget): Room | null {
+  return target.kind === 'dm' ? useDmVoiceSessionStore.getState().room : useVoiceSessionStore.getState().room
+}
+
 function sameCall(left: CallTarget, right: CallTarget): boolean {
   return left.kind === right.kind && String(left.id).toLowerCase() === String(right.id).toLowerCase()
 }
@@ -829,11 +835,13 @@ export function prepareCallReload(): void {
   const attempt = activeCall
   const config = useServerConfigStore.getState().config
   if (!attempt?.room || attempt.room.state === ConnectionState.Disconnected || !config) return
-  const installedRoom = attempt.target.kind === 'channel' ? useVoiceSessionStore.getState().room : useDmVoiceSessionStore.getState().room
-  if (installedRoom !== attempt.room) return
-  const participants = attempt.target.kind === 'channel'
-    ? useVoiceStore.getState().participantsByChannel[attempt.target.id]
-    : useDmVoiceStore.getState().participantsByRoom[dmVoiceRoomKey(attempt.identity, attempt.target.id)]
+  if (installedRoom(attempt.target) !== attempt.room) return
+  const target = attempt.target
+  const participants = target.kind === 'channel'
+    ? useVoiceStore.getState().participantsByChannel[target.id]
+    : target.kind === 'group'
+      ? useGroupStore.getState().voiceByGroup[target.id]
+      : useDmVoiceStore.getState().participantsByRoom[dmVoiceRoomKey(attempt.identity, target.id)]
   const self = participants?.find(participant => normalizeIdentityKey(participant.userIdentity) === normalizeIdentityKey(attempt.identity))
   saveCallReload(attempt.target, {
     muted: !attempt.room.localParticipant.isMicrophoneEnabled,
@@ -852,6 +860,7 @@ export async function restoreCallAfterReload(): Promise<void> {
   if (!saved || activeCall) return
   try {
     if (saved.target.kind === 'channel') await joinLiveKitVoice(saved.target.id, saved)
+    else if (saved.target.kind === 'group') await joinLiveKitGroupVoice(saved.target.id, saved)
     else await joinLiveKitDmVoice(saved.target.id, saved)
   } catch (error) {
     if (!isCallCancelled(error)) toast.error('Could not rejoin the call after reload. Join the call again to retry.')
@@ -897,8 +906,7 @@ function startCall(target: CallTarget, params: ConnectLiveKitWithPresenceParams)
   clearCallReload()
   const identity = useConnectionStore.getState().identity
   if (!identity) return Promise.reject(new Error(params.identityErrorMessage))
-  const installedRoom = target.kind === 'channel' ? useVoiceSessionStore.getState().room : useDmVoiceSessionStore.getState().room
-  if (activeCall && sameCall(activeCall.target, target) && installedRoom === activeCall.room && activeCall.room?.state === ConnectionState.Connected) {
+  if (activeCall && sameCall(activeCall.target, target) && installedRoom(target) === activeCall.room && activeCall.room?.state === ConnectionState.Connected) {
     return Promise.resolve(activeCall.room)
   }
   const previous = clearLocalCalls()
@@ -909,6 +917,8 @@ function startCall(target: CallTarget, params: ConnectLiveKitWithPresenceParams)
   activeCall = attempt
   if (target.kind === 'channel') {
     useVoiceSessionStore.setState({ joinedChannelId: target.id, joining: true })
+  } else if (target.kind === 'group') {
+    useVoiceSessionStore.setState({ joinedGroupId: target.id, joining: true })
   } else {
     useDmVoiceSessionStore.setState({ joinedPartnerIdentity: target.id, joining: true })
   }
@@ -919,7 +929,7 @@ function startCall(target: CallTarget, params: ConnectLiveKitWithPresenceParams)
       assertCurrentCall(attempt)
       const room = await connectLiveKitWithPresence(params, attempt)
       assertCurrentCall(attempt)
-      if (target.kind === 'channel') useVoiceSessionStore.setState({ room, joining: false })
+      if (target.kind !== 'dm') useVoiceSessionStore.setState({ room, joining: false })
       else useDmVoiceSessionStore.setState({ room, joining: false, answered: false })
       return room
     } catch (error) {
@@ -928,7 +938,7 @@ function startCall(target: CallTarget, params: ConnectLiveKitWithPresenceParams)
       assertCurrentCall(attempt)
       clearLocalCalls()
       const message = error instanceof Error ? error.message : 'Could not join call.'
-      if (target.kind === 'channel') useVoiceSessionStore.getState().setError(message)
+      if (target.kind !== 'dm') useVoiceSessionStore.getState().setError(message)
       else useDmVoiceSessionStore.getState().setError(message)
       throw error
     }
@@ -1041,6 +1051,23 @@ export async function joinLiveKitDmVoice(partnerIdentity: Identity, audio: CallA
     onSyncMutedState: (muted) => reducers.updateDmVoiceState(partnerIdentity, muted, audio.deafened, false, false),
     initiallyMuted: audio.muted,
   })
+}
+
+export async function joinLiveKitGroupVoice(groupId: number, audio: CallAudioState = { muted: false, deafened: false }): Promise<Room> {
+  return startCall({ kind: 'group', id: groupId }, {
+    roomName: `group:${groupId}`,
+    identityErrorMessage: 'Cannot join group call: no local identity',
+    permissionDeniedWarning: 'Microphone permission denied; joined the group call in listen-only mode.',
+    micEnableWarning: 'Could not enable microphone automatically; joined the group call in listen-only mode.',
+    onJoinPresence: () => reducers.joinGroupVoice(groupId),
+    onLeavePresence: () => reducers.leaveGroupVoice(groupId),
+    onSyncMutedState: (muted) => reducers.updateGroupVoiceState(groupId, muted, audio.deafened, false, false),
+    initiallyMuted: audio.muted,
+  })
+}
+
+export async function leaveLiveKitGroupVoice(groupId: number, room: Room | null): Promise<void> {
+  await endCall({ kind: 'group', id: groupId }, room)
 }
 
 export async function leaveLiveKitVoice(channelId: number, room: Room | null): Promise<void> {

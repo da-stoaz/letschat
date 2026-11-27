@@ -14,8 +14,12 @@ interface GroupState {
   unreadByGroup: Record<u64, number>
   /** The open group view, for notification suppression and read marking. */
   activeGroupId: u64 | null
-  /** The server's module has group DMs (the optional subscription applied). */
-  supported: boolean
+  /**
+   * Whether the server's module has group DMs: `null` until the optional
+   * group subscription has applied or failed, so a reload on a group's URL
+   * waits instead of treating "not loaded yet" as "not a member".
+   */
+  supported: boolean | null
   setSupported: (supported: boolean) => void
   setGroups: (groups: GroupConversation[], membersByGroup: Record<u64, GroupMember[]>) => void
   setMessages: (live: Record<u64, GroupMessage[]>) => void
@@ -35,7 +39,7 @@ const EMPTY: Omit<GroupState, `set${string}` | 'prependOlderMessages' | 'refresh
   voiceByGroup: {},
   unreadByGroup: {},
   activeGroupId: null,
-  supported: false,
+  supported: null,
 }
 
 export const GROUP_STORE_INITIAL = EMPTY

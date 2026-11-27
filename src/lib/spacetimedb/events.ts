@@ -40,6 +40,7 @@ import { useUiStore } from '../../stores/uiStore'
 import { useUsersStore } from '../../stores/usersStore'
 import { useSelfStore } from '../../stores/selfStore'
 import { groupLabel, useGroupStore } from '../../stores/groupStore'
+import { formatDmPreview } from '../../features/dm/systemMessages'
 import type { DirectMessage, GroupMessage, Identity, Message } from '../../types/domain'
 
 // ─── Lookup helpers ───────────────────────────────────────────────────────────
@@ -213,7 +214,7 @@ export function handleIncomingGroupMessage(message: GroupMessage): void {
   // dedicated group-message preference can follow if anyone asks.
   void notify('channel_message', {
     senderLabel: findDisplayNameByIdentity(message.senderIdentity),
-    content: message.content,
+    content: formatDmPreview(message.content),
     channelName: groupLabel(group, others),
     dedupeKey: `group:${message.id}`,
     suppressIfFocusedAndActive: groups.activeGroupId === group.id,

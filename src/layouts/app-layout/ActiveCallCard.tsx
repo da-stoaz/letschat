@@ -16,6 +16,7 @@ import {
   isCallCancelled,
   leaveLiveKitDmVoice,
   getCaptureErrorMessage,
+  leaveLiveKitGroupVoice,
   leaveLiveKitVoice,
   listLivekitDevices,
   setLocalCameraEnabled,
@@ -29,6 +30,8 @@ import { useChannelsStore } from '../../stores/channelsStore'
 import { useConnectionStore } from '../../stores/connectionStore'
 import { useDmVoiceSessionStore } from '../../stores/dmVoiceSessionStore'
 import { useDmVoiceStore } from '../../stores/dmVoiceStore'
+import { useGroupStore } from '../../stores/groupStore'
+import { useGroupLabels } from '../../features/groups/people'
 import { useMediaDeviceStore } from '../../stores/mediaDeviceStore'
 import { useServersStore } from '../../stores/serversStore'
 import { useUsersStore } from '../../stores/usersStore'
@@ -194,6 +197,7 @@ export function ActiveCallCard({ className }: { className?: string }) {
   const selfIdentity = useConnectionStore((s) => s.identity)
   const voiceRoom = useVoiceSessionStore((s) => s.room)
   const joinedVoiceChannelId = useVoiceSessionStore((s) => s.joinedChannelId)
+  const joinedGroupId = useVoiceSessionStore((s) => s.joinedGroupId)
   const voiceJoining = useVoiceSessionStore((s) => s.joining)
   const setVoiceError = useVoiceSessionStore((s) => s.setError)
   const voiceError = useVoiceSessionStore((s) => s.error)
@@ -208,6 +212,8 @@ export function ActiveCallCard({ className }: { className?: string }) {
 
   const participantsByChannel = useVoiceStore((s) => s.participantsByChannel)
   const participantsByDmRoom = useDmVoiceStore((s) => s.participantsByRoom)
+  const participantsByGroup = useGroupStore((s) => s.voiceByGroup)
+  const groupLabels = useGroupLabels()
   const channelsByServer = useChannelsStore((s) => s.channelsByServer)
   const servers = useServersStore((s) => s.servers)
   const usersByIdentity = useUsersStore((s) => s.byIdentity)
@@ -219,7 +225,8 @@ export function ActiveCallCard({ className }: { className?: string }) {
   const setAudioOutputId = useMediaDeviceStore((s) => s.setAudioOutputId)
   const setVideoInputId = useMediaDeviceStore((s) => s.setVideoInputId)
 
-  const hasServerSession = Boolean(voiceRoom || joinedVoiceChannelId !== null || voiceJoining)
+  // 'server' = the voice session: a space voice channel or a group call.
+  const hasServerSession = Boolean(voiceRoom || joinedVoiceChannelId !== null || joinedGroupId !== null || voiceJoining)
   const hasDmSession = Boolean(dmRoom || joinedDmPartnerIdentity || dmJoining)
   const mode: CallMode | null = hasServerSession ? 'server' : hasDmSession ? 'dm' : null
 
@@ -247,9 +254,10 @@ export function ActiveCallCard({ className }: { className?: string }) {
   }, [joinedDmPartnerIdentity, selfIdentity])
 
   const serverParticipants = useMemo(() => {
+    if (joinedGroupId !== null) return participantsByGroup[joinedGroupId] ?? EMPTY_VOICE_PARTICIPANTS
     if (joinedVoiceChannelId === null) return EMPTY_VOICE_PARTICIPANTS
     return participantsByChannel[joinedVoiceChannelId] ?? EMPTY_VOICE_PARTICIPANTS
-  }, [joinedVoiceChannelId, participantsByChannel])
+  }, [joinedGroupId, joinedVoiceChannelId, participantsByChannel, participantsByGroup])
 
   const dmParticipants = useMemo(() => {
     if (!dmRoomKey) return EMPTY_VOICE_PARTICIPANTS
@@ -272,6 +280,7 @@ export function ActiveCallCard({ className }: { className?: string }) {
   }, [connectionState, mode, remoteParticipants.length, setDmAnswered])
 
   const callTitle = useMemo(() => {
+    if (mode === 'server' && joinedGroupId !== null) return groupLabels[joinedGroupId] ?? 'Group call'
     if (mode === 'server' && joinedVoiceChannelId !== null) {
       const channel = serverChannelById.get(joinedVoiceChannelId)
       if (channel) {
@@ -287,7 +296,7 @@ export function ActiveCallCard({ className }: { className?: string }) {
       return partner?.displayName || partner?.username || joinedDmPartnerIdentity.slice(0, 14)
     }
     return 'Voice Call'
-  }, [joinedDmPartnerIdentity, joinedVoiceChannelId, mode, serverChannelById, usersByIdentity])
+  }, [groupLabels, joinedDmPartnerIdentity, joinedGroupId, joinedVoiceChannelId, mode, serverChannelById, usersByIdentity])
 
   const [audioInputs, setAudioInputs] = useState<LivekitDeviceOption[]>([])
   const [audioOutputs, setAudioOutputs] = useState<LivekitDeviceOption[]>([])
@@ -405,6 +414,12 @@ export function ActiveCallCard({ className }: { className?: string }) {
       sharingCamera: patch.sharingCamera ?? selfParticipant?.sharingCamera ?? false,
     }
 
+    if (mode === 'server' && joinedGroupId !== null) {
+      await reducers.updateGroupVoiceState(
+        joinedGroupId, nextState.muted, nextState.deafened, nextState.sharingScreen, nextState.sharingCamera,
+      )
+      return
+    }
     if (mode === 'server') {
       if (joinedVoiceChannelId === null) return
       await reducers.updateVoiceState(
@@ -513,6 +528,10 @@ export function ActiveCallCard({ className }: { className?: string }) {
     setError: setCurrentError,
     patchVoiceState,
     onLeaveRoom: async () => {
+      if (mode === 'server' && joinedGroupId !== null) {
+        await leaveLiveKitGroupVoice(joinedGroupId, voiceRoom)
+        return
+      }
       if (mode === 'server' && joinedVoiceChannelId !== null) {
         await leaveLiveKitVoice(joinedVoiceChannelId, voiceRoom)
         return

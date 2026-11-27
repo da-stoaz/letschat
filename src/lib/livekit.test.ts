@@ -15,6 +15,8 @@ const mocks = vi.hoisted(() => ({
   leaveVoice: vi.fn<(id: number) => Promise<void>>(async () => {}),
   joinDm: vi.fn<(id: string) => Promise<void>>(async () => {}),
   leaveDm: vi.fn<(id: string) => Promise<void>>(async () => {}),
+  joinGroup: vi.fn<(id: number) => Promise<void>>(async () => {}),
+  leaveGroup: vi.fn<(id: number) => Promise<void>>(async () => {}),
   token: vi.fn<(room: string) => Promise<string>>(async () => 'livekit-token'),
   connect: vi.fn(async () => {}),
   toastError: vi.fn(),
@@ -29,6 +31,9 @@ vi.mock('./spacetimedb', () => ({
     joinDmVoice: (id: string) => { mocks.order.push(`join:dm:${id}`); return mocks.joinDm(id) },
     leaveDmVoice: (id: string) => { mocks.order.push(`leave:dm:${id}`); return mocks.leaveDm(id) },
     updateDmVoiceState: vi.fn(async () => {}),
+    joinGroupVoice: (id: number) => { mocks.order.push(`join:group:${id}`); return mocks.joinGroup(id) },
+    leaveGroupVoice: (id: number) => { mocks.order.push(`leave:group:${id}`); return mocks.leaveGroup(id) },
+    updateGroupVoiceState: vi.fn(async () => {}),
   },
 }))
 vi.mock('./tauri', () => ({
@@ -76,6 +81,7 @@ vi.mock('livekit-client', () => {
 
 const {
   joinLiveKitVoice, joinLiveKitDmVoice, leaveLiveKitVoice, leaveLiveKitDmVoice,
+  joinLiveKitGroupVoice, leaveLiveKitGroupVoice,
   resetCallSessions, retryCallCleanup,
   setLocalCameraEnabled, isCallCancelled, getCaptureErrorMessage, getScreenShareErrorMessage, privacySettingsDevice,
   prepareCallReload, restoreCallAfterReload,
@@ -210,6 +216,17 @@ describe('call ownership and recovery', () => {
     expect(mocks.order.slice(0, 3)).toEqual(['join:42', 'token:42', 'connect'])
     await joinLiveKitDmVoice('partner')
     expect(mocks.order.indexOf('token:dm:identity-abc:partner')).toBeGreaterThan(mocks.order.indexOf('join:dm:partner'))
+  })
+
+  it('runs a group call in the voice session: presence first, then the group: room token', async () => {
+    const channel = await joinLiveKitVoice(42)
+    const group = await joinLiveKitGroupVoice(7)
+    expect(channel.disconnect).toHaveBeenCalled()
+    expect(mocks.order.indexOf('token:group:7')).toBeGreaterThan(mocks.order.indexOf('join:group:7'))
+    expect(useVoiceSessionStore.getState()).toMatchObject({ room: group, joinedGroupId: 7, joinedChannelId: null, joining: false })
+    await leaveLiveKitGroupVoice(7, group)
+    expect(mocks.leaveGroup).toHaveBeenCalledWith(7)
+    expect(useVoiceSessionStore.getState()).toMatchObject({ room: null, joinedGroupId: null })
   })
 
   it('releases presence and clears joining state when token minting fails', async () => {

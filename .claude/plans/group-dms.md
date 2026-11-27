@@ -1,8 +1,9 @@
 # Plan: Group DMs
 
-> **Status (2026-11-27): in progress.** Phases 1–3 implemented (module, archive,
-> client text UI, attachments). Phase 4: module presence, core-api token gate and
-> reconciler are done; the client call UI is not. Phase 5 (ship) pending.
+> **Status (2026-11-27): in progress.** Phases 1–4 implemented (module, archive,
+> client text UI, attachments, calls). Group calls run in the voice session
+> alongside channel calls and post a `call_started` message instead of ringing.
+> Phase 5 (ship) pending.
 > Deviations: no composite `(group_id, …)` indexes (single-column ones suffice);
 > one cursor procedure `load_older_group_messages_page`; the client subscribes to
 > group views in a separate optional subscription for older modules.

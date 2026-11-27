@@ -445,10 +445,11 @@ export function syncGroupVoice(conn: DbConnection): void {
 
 /** The optional group subscription applied; see `connection.ts`. */
 export function syncGroupState(conn: DbConnection): void {
-  useGroupStore.getState().setSupported(true)
   syncGroups(conn)
   syncGroupMessages(conn)
   syncGroupVoice(conn)
+  // Last: views treat "supported" as "loaded" and must not see it before the rows.
+  useGroupStore.getState().setSupported(true)
   recomputeUnreadStateFromReadCursors()
 }
 

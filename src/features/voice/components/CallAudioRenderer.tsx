@@ -11,6 +11,7 @@ import { useDmVoiceStore } from '../../../stores/dmVoiceStore'
 import { useMediaDeviceStore } from '../../../stores/mediaDeviceStore'
 import { callTrackVolume, useCallAudioStore } from '../../../stores/callAudioStore'
 import { useVoiceSessionStore } from '../../../stores/voiceSessionStore'
+import { useGroupStore } from '../../../stores/groupStore'
 import { useVoiceStore } from '../../../stores/voiceStore'
 import { useNoiseFilter } from '../hooks/useNoiseFilter'
 import { createCallAudioPlayback } from '../callAudioPlayback'
@@ -136,6 +137,8 @@ export function CallAudioRenderer() {
   const selfIdentity = useConnectionStore((s) => s.identity)
   const voiceRoom = useVoiceSessionStore((s) => s.room)
   const joinedVoiceChannelId = useVoiceSessionStore((s) => s.joinedChannelId)
+  const joinedGroupId = useVoiceSessionStore((s) => s.joinedGroupId)
+  const participantsByGroup = useGroupStore((s) => s.voiceByGroup)
   const dmRoom = useDmVoiceSessionStore((s) => s.room)
   const joinedDmPartnerIdentity = useDmVoiceSessionStore((s) => s.joinedPartnerIdentity)
   const participantsByChannel = useVoiceStore((s) => s.participantsByChannel)
@@ -148,12 +151,14 @@ export function CallAudioRenderer() {
   useNoiseFilter(dmRoom)
 
   const serverDeafened = useMemo(() => {
-    if (!selfIdentity || joinedVoiceChannelId === null) return false
-    const self = (participantsByChannel[joinedVoiceChannelId] ?? []).find(
+    if (!selfIdentity) return false
+    const rows = joinedGroupId !== null ? participantsByGroup[joinedGroupId]
+      : joinedVoiceChannelId !== null ? participantsByChannel[joinedVoiceChannelId] : undefined
+    const self = (rows ?? []).find(
       (participant) => normalizeIdentity(participant.userIdentity) === normalizeIdentity(selfIdentity),
     )
     return self?.deafened ?? false
-  }, [joinedVoiceChannelId, participantsByChannel, selfIdentity])
+  }, [joinedGroupId, joinedVoiceChannelId, participantsByChannel, participantsByGroup, selfIdentity])
 
   const dmDeafened = useMemo(() => {
     if (!selfIdentity || !joinedDmPartnerIdentity) return false
@@ -168,7 +173,7 @@ export function CallAudioRenderer() {
     <>
       <div className="sr-only" aria-hidden>
         <RoomAudioSinks room={voiceRoom} deafened={serverDeafened} sinkId={audioOutputId}
-          scope={`channel:${joinedVoiceChannelId}`} onPlaybackBlocked={onPlaybackBlocked} />
+          scope={joinedGroupId !== null ? `group:${joinedGroupId}` : `channel:${joinedVoiceChannelId}`} onPlaybackBlocked={onPlaybackBlocked} />
         <RoomAudioSinks room={dmRoom} deafened={dmDeafened} sinkId={audioOutputId}
           scope={`dm:${joinedDmPartnerIdentity}`} onPlaybackBlocked={onPlaybackBlocked} />
       </div>

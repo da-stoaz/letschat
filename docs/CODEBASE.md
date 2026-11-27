@@ -300,8 +300,10 @@ Group DMs hold 3–10 accepted friends. Typing and read state use the scope
 attachments use `uploads/grp/<id>/<uploader>/<file>`. The client subscribes to
 the four `my_group*` views in a second, optional subscription so it still
 connects to a module from before groups (the Groups section then stays hidden).
-Group calls are authorized server-side (presence, token, LiveKit reconciler);
-the client call UI is not built yet.
+Group calls use the LiveKit room `group:<id>` and share the voice session with
+space voice channels (one call at a time); presence, token and the LiveKit
+reconciler gate them exactly like channel calls. Starting a call posts a
+`call_started` system message; there is no ringing.
 
 After changing the schema or reducer signatures, republish and regenerate the
 TypeScript bindings:

@@ -1,7 +1,7 @@
 import type { Identity } from '../../types/domain'
 import type { ServerConfig } from '../../stores/serverConfigStore'
 
-export type CallTarget = { kind: 'channel'; id: number } | { kind: 'dm'; id: Identity }
+export type CallTarget = { kind: 'channel'; id: number } | { kind: 'group'; id: number } | { kind: 'dm'; id: Identity }
 export type CallAudioState = { muted: boolean; deafened: boolean }
 type SavedCall = CallAudioState & {
   target: CallTarget
@@ -30,7 +30,7 @@ export function takeCallReload(identity: Identity, config: ServerConfig): SavedC
     const saved: SavedCall = JSON.parse(raw)
     if (saved.identity !== identity || saved.host !== config.authServiceUrl || saved.database !== config.spacetimedbDatabase ||
       typeof saved.muted !== 'boolean' || typeof saved.deafened !== 'boolean') return null
-    if (saved.target?.kind === 'channel' && Number.isSafeInteger(saved.target.id) && saved.target.id > 0) return saved
+    if ((saved.target?.kind === 'channel' || saved.target?.kind === 'group') && Number.isSafeInteger(saved.target.id) && saved.target.id > 0) return saved
     if (saved.target?.kind === 'dm' && typeof saved.target.id === 'string' && saved.target.id.trim()) return saved
   } catch { /* Ignore stale or malformed saved calls. */ }
   return null
