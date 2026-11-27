@@ -41,8 +41,8 @@ export function DmChannelBar({
 
           <GroupList />
 
-          <section className="space-y-2">
-
+          <section className="space-y-2" aria-label="Direct messages">
+            <h3 className="px-1 text-xs font-medium text-muted-foreground">Direct messages</h3>
             {dmContacts.length > 0 ? (
               dmContacts.map((contact) => {
                 const inCall = Boolean(dmCallActiveByIdentity[contact.identity])
@@ -110,7 +110,7 @@ export function DmChannelBar({
                 )
               })
             ) : (
-              <p className="px-1 pt-1 text-xs text-muted-foreground">No active DM conversations yet.</p>
+              <p className="px-1 pt-1 text-xs text-muted-foreground">No conversations yet.</p>
             )}
           </section>
         </div>
