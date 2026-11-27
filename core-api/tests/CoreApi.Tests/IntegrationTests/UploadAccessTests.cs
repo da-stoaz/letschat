@@ -114,6 +114,24 @@ public sealed class UploadAccessTests
     }
 
     [Fact]
+    public async Task Group_Key_Is_Readable_Only_While_The_Caller_Is_A_Member()
+    {
+        using var spacetime = new SqlStub();
+        using var factory = new LetsChatWebApplicationFactory { SpacetimeTransport = spacetime };
+        var client = factory.CreateClient();
+        var (member, _) = await RegisterAsync(client, "member");
+
+        const string key = "uploads/grp/7/poster/x.png";
+
+        spacetime.Respond = sql => sql.Contains("my_groups WHERE id = 7") ? "[[7]]" : "[]";
+        Assert.Equal(HttpStatusCode.OK, (await DownloadUrlAsync(client, member, key)).StatusCode);
+
+        // Removed or left: the view no longer returns the group.
+        spacetime.Respond = _ => "[]";
+        Assert.Equal(HttpStatusCode.Forbidden, (await DownloadUrlAsync(client, member, key)).StatusCode);
+    }
+
+    [Fact]
     public async Task Icon_Key_Is_Readable_While_The_Space_Is_Visible()
     {
         using var spacetime = new SqlStub();
@@ -203,6 +221,7 @@ public sealed class UploadAccessTests
     [InlineData("uploads/ch/notanumber/poster/x.png")]
     [InlineData("uploads/ch/5/po'ster/x.png")]
     [InlineData("uploads/dm/alice/x.png")]
+    [InlineData("uploads/grp/1 OR 1=1/poster/x.png")]
     [InlineData("uploads/2026/01/02/alice/")]
     public async Task A_Key_Outside_The_Known_Shapes_Is_Rejected(string key)
     {
@@ -248,6 +267,7 @@ public sealed class UploadAccessTests
     [InlineData("dm", "uploads/dm/alice/bob/")]
     [InlineData("avatar", "uploads/avatar/alice/")]
     [InlineData("icon", "uploads/icon/3/alice/")]
+    [InlineData("group", "uploads/grp/4/alice/")]
     public async Task Request_Writes_The_Scope_Into_The_Key(string kind, string prefix)
     {
         using var factory = new LetsChatWebApplicationFactory();
@@ -260,7 +280,7 @@ public sealed class UploadAccessTests
             fileName = "photo.png",
             fileSize = 16,
             mimeType = "image/png",
-            scope = new { kind, channelId = 5, partner = "Bob", serverId = 3 },
+            scope = new { kind, channelId = 5, partner = "Bob", serverId = 3, groupId = 4 },
         });
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);

@@ -91,6 +91,12 @@ checks. Tables exposed to subscriptions must be filtered views unless every row
 is intentionally public. Changes to reducer signatures require regenerated
 client bindings; changes to a UI permission do not replace a reducer check.
 
+Group DMs are gated on current membership in the module: every group view,
+reducer, history procedure and typing/read scope checks `group_member` for the
+caller. Only the adder's accepted, unblocked friends can be added; management
+(rename, remove, transfer) is owner-only. Removal or leaving takes effect on the
+next read, upload grant or call token, because all three ask the module.
+
 ### Object storage is private
 
 MinIO must not be publicly browsable. `core-api` brokers access with presigned
@@ -116,8 +122,8 @@ URLs:
   authorization/readiness sentinel before deletion;
 - an unavailable dependency or stale credential fails closed and retains the
   object and registry row for retry;
-- download grants are issued only after the caller's channel, DM, or own-object
-  access is checked, and expire after one hour; batch requests are capped at
+- download grants are issued only after the caller's channel, DM, group, or
+  own-object access is checked, and expire after one hour; batch requests are capped at
   128 keys;
 - executable MIME types are refused at upload, but the type is the one the
   client declares, so this is a convenience rather than a boundary. Download

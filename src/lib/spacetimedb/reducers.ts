@@ -298,4 +298,46 @@ export const reducers = {
     spacetimedbClient.call('editDirectMessage', { messageId: toU64(messageId, 'messageId'), newContent }),
   deleteDirectMessage: (messageId: number) =>
     spacetimedbClient.call('deleteDirectMessage', { messageId: toU64(messageId, 'messageId') }),
+  // ─── Group DMs ───────────────────────────────────────────────────────────
+  createGroup: (memberIdentities: Identity[], name: string | null) =>
+    spacetimedbClient.call('createGroup', {
+      memberIdentities: memberIdentities.map((identity) => toReducerIdentity(identity)),
+      name: name?.trim() || null,
+    }),
+  addGroupMember: (groupId: number, identity: Identity) =>
+    spacetimedbClient.call('addGroupMember', { groupId: toU64(groupId, 'groupId'), identity: toReducerIdentity(identity) }),
+  removeGroupMember: (groupId: number, identity: Identity) =>
+    spacetimedbClient.call('removeGroupMember', { groupId: toU64(groupId, 'groupId'), identity: toReducerIdentity(identity) }),
+  leaveGroup: (groupId: number) =>
+    spacetimedbClient.call('leaveGroup', { groupId: toU64(groupId, 'groupId') }),
+  renameGroup: (groupId: number, name: string | null) =>
+    spacetimedbClient.call('renameGroup', { groupId: toU64(groupId, 'groupId'), name: name?.trim() || null }),
+  transferGroupOwnership: (groupId: number, identity: Identity) =>
+    spacetimedbClient.call('transferGroupOwnership', { groupId: toU64(groupId, 'groupId'), identity: toReducerIdentity(identity) }),
+  sendGroupMessage: (groupId: number, content: string) =>
+    spacetimedbClient.call('sendGroupMessage', { groupId: toU64(groupId, 'groupId'), content }),
+  editGroupMessage: (messageId: number, newContent: string) =>
+    spacetimedbClient.call('editGroupMessage', { messageId: toU64(messageId, 'messageId'), newContent }),
+  deleteGroupMessage: (messageId: number) =>
+    spacetimedbClient.call('deleteGroupMessage', { messageId: toU64(messageId, 'messageId') }),
+  markGroupRead: (groupId: number) =>
+    spacetimedbClient.call('markGroupRead', { groupId: toU64(groupId, 'groupId') }),
+  joinGroupVoice: (groupId: number) =>
+    spacetimedbClient.call('joinGroupVoice', { groupId: toU64(groupId, 'groupId') }),
+  leaveGroupVoice: (groupId: number) =>
+    spacetimedbClient.call('leaveGroupVoice', { groupId: toU64(groupId, 'groupId') }),
+  updateGroupVoiceState: (
+    groupId: number,
+    muted: boolean,
+    deafened: boolean,
+    sharingScreen: boolean,
+    sharingCamera: boolean,
+  ) =>
+    spacetimedbClient.call('updateGroupVoiceState', {
+      groupId: toU64(groupId, 'groupId'),
+      muted,
+      deafened,
+      sharingScreen,
+      sharingCamera,
+    }),
 }

@@ -11,6 +11,7 @@ import { AppIndexPage } from './pages/AppIndexPage'
 import { ServerChannelPage } from './pages/ServerChannelPage'
 import { ServerManagePage } from './pages/ServerManagePage'
 import { CallPage } from './pages/CallPage'
+import { GroupPage } from './pages/GroupPage'
 import { DMPage } from './pages/DMPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { DiscoverPage } from './pages/DiscoverPage'
@@ -139,6 +140,7 @@ function App() {
         <Route path="call" element={<CallPage />} />
         <Route path=":serverId/channels" element={<NavigationPage />} />
         <Route path="dm/:identity" element={<DMPage />} />
+        <Route path="group/:groupId" element={<GroupPage />} />
         <Route path="settings" element={<SettingsPage />} />
         <Route path="discover" element={<DiscoverPage />} />
         <Route path=":serverId/manage" element={<ServerManagePage />} />

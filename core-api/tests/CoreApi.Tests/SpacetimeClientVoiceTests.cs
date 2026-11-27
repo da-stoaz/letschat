@@ -79,6 +79,18 @@ public sealed class SpacetimeClientVoiceTests
     }
 
     [Fact]
+    public async Task GroupRoom_WithAMatchingPresenceRow_IsAuthorized()
+    {
+        var handler = Json("[{\"rows\":[[[\"0xabc\"]]]}]");
+        VoiceRoom.TryParse("group:9", out var room);
+
+        var outcome = await Client(handler).HasVoicePresenceAsync(AccountId, "0xabc", room);
+
+        Assert.Equal(VoicePresence.Admitted, outcome);
+        Assert.Contains("my_group_voice_participants WHERE group_id = 9", handler.LastBody);
+    }
+
+    [Fact]
     public async Task PresenceRowsForOtherUsersOnly_AreNotAuthorized()
     {
         // The room has participants, but none of them is this user.

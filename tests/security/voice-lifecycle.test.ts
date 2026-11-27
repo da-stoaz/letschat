@@ -240,3 +240,29 @@ describe('voice presence — connection lifecycle', () => {
     expect(await until(() => typingRows() === 0 && !online())).toBe(true)
   })
 })
+
+describe('group voice presence — connection lifecycle', () => {
+  function groupVoiceRows(groupId: number): number {
+    const out = ownerSql(`SELECT voice_key FROM group_voice_participant WHERE group_id = ${groupId}`)
+    return out.split('\n').filter((line) => /^\s*"/.test(line)).length
+  }
+
+  it('lives as long as the member’s WebSocket and is swept when it dies', async () => {
+    const [ann, ben, cat] = [await makeUser('gva'), await makeUser('gvb'), await makeUser('gvc')]
+    await makeFriends(ann, ben)
+    await makeFriends(ann, cat)
+    await ann.call('create_group', [[ben.idArg, cat.idArg], none])
+    const groupId = Number((await ann.sql('SELECT id FROM my_groups')).rows[0].id)
+
+    const conn = await connect(ben.token)
+    try {
+      conn.reducers.joinGroupVoice({ groupId: BigInt(groupId) })
+      expect(await until(() => groupVoiceRows(groupId) === 1)).toBe(true)
+      const seen = await cat.sql(`SELECT user_identity FROM my_group_voice_participants WHERE group_id = ${groupId}`)
+      expect(seen.rows).toHaveLength(1)
+    } finally {
+      conn.disconnect()
+    }
+    expect(await until(() => groupVoiceRows(groupId) === 0)).toBe(true)
+  })
+})

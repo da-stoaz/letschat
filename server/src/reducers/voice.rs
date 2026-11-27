@@ -117,6 +117,18 @@ pub fn on_client_disconnected(ctx: &ReducerContext) {
         ctx.db.dm_voice_participant().dm_voice_key().delete(key);
     }
 
+    let group_keys: Vec<String> = ctx
+        .db
+        .group_voice_participant()
+        .user_identity()
+        .filter(sender)
+        .filter(|vp| owned_by_dying_connection(&vp.connection_id))
+        .map(|vp| vp.voice_key)
+        .collect();
+    for key in group_keys {
+        ctx.db.group_voice_participant().voice_key().delete(key);
+    }
+
     // Typing rows only ever went away through an explicit "stopped typing",
     // so a crash mid-sentence left them forever (BUG_ANALYSIS D1). Typing is
     // per keystroke; another open client re-sends it on the next one.

@@ -564,3 +564,67 @@ pub struct ReadState {
     #[index(btree)]
     pub updated_at: Timestamp,
 }
+
+// ─── Group DMs (.claude/plans/group-dms.md) ──────────────────────────────────
+//
+// A group conversation of 3–10 people outside any space. All four tables are
+// private: clients read them through the `my_group*` views, which return only
+// groups the caller is a current member of. The E2EE plan addresses a group as
+// the conversation `group:<id>`, the same scope key typing and read state use.
+
+#[spacetimedb::table(accessor = group_conversation)]
+pub struct GroupConversation {
+    #[primary_key]
+    #[auto_inc]
+    pub id: u64,
+    /// `None` = the client shows the member names instead.
+    pub name: Option<String>,
+    pub owner_identity: Identity,
+    #[index(btree)]
+    pub created_at: Timestamp,
+}
+
+#[spacetimedb::table(accessor = group_member)]
+pub struct GroupMember {
+    /// `"<group_id>:<identity>"` — one row per member.
+    #[primary_key]
+    pub member_key: String,
+    #[index(btree)]
+    pub group_id: u64,
+    #[index(btree)]
+    pub user_identity: Identity,
+    pub added_by: Identity,
+    pub joined_at: Timestamp,
+}
+
+#[spacetimedb::table(accessor = group_message)]
+pub struct GroupMessage {
+    #[primary_key]
+    #[auto_inc]
+    pub id: u64,
+    #[index(btree)]
+    pub group_id: u64,
+    pub sender_identity: Identity,
+    pub content: String,
+    pub sent_at: Timestamp,
+    pub edited_at: Option<Timestamp>,
+}
+
+/// Same connection-scoped presence as `VoiceParticipant`: `client_disconnected`
+/// sweeps the rows of the dying connection.
+#[spacetimedb::table(accessor = group_voice_participant)]
+pub struct GroupVoiceParticipant {
+    /// `"<group_id>:<identity>"`.
+    #[primary_key]
+    pub voice_key: String,
+    #[index(btree)]
+    pub group_id: u64,
+    #[index(btree)]
+    pub user_identity: Identity,
+    pub joined_at: Timestamp,
+    pub muted: bool,
+    pub deafened: bool,
+    pub sharing_screen: bool,
+    pub sharing_camera: bool,
+    pub connection_id: Option<ConnectionId>,
+}

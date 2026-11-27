@@ -9,6 +9,8 @@ public enum StorageScope
     Channel,
     /// <summary><c>uploads/dm/{uploader}/{partner}/{file}</c> — readable by the two parties.</summary>
     DirectMessage,
+    /// <summary><c>uploads/grp/{groupId}/{uploader}/{file}</c> — readable by the group's current members.</summary>
+    Group,
     /// <summary><c>uploads/avatar/{uploader}/{file}</c> — readable by any account.</summary>
     Avatar,
     /// <summary><c>uploads/icon/{serverId}/{uploader}/{file}</c> — readable by whoever can see the space.</summary>
@@ -37,7 +39,7 @@ public enum StorageScope
 public sealed record StorageKey(StorageScope Scope, string Uploader, ulong Id = 0, string? Partner = null)
 {
     /// <summary>
-    /// <c>null</c> for anything that is not one of the five shapes above. The
+    /// <c>null</c> for anything that is not one of the six shapes above. The
     /// segments that end up inside SQL (usernames, ids) are validated here so the
     /// authorizer can splice them in as-is.
     /// </summary>
@@ -55,6 +57,8 @@ public sealed record StorageKey(StorageScope Scope, string Uploader, ulong Id = 
                 => new StorageKey(StorageScope.Channel, parts[3], channel),
             "dm" when parts.Length == 5 && Validation.IsUsername(parts[2]) && Validation.IsUsername(parts[3])
                 => new StorageKey(StorageScope.DirectMessage, parts[2], Partner: parts[3]),
+            "grp" when parts.Length == 5 && ulong.TryParse(parts[2], out var group) && Validation.IsUsername(parts[3])
+                => new StorageKey(StorageScope.Group, parts[3], group),
             "avatar" when parts.Length == 4 && Validation.IsUsername(parts[2])
                 => new StorageKey(StorageScope.Avatar, parts[2]),
             "icon" when parts.Length == 5 && ulong.TryParse(parts[2], out var server) && Validation.IsUsername(parts[3])
@@ -89,12 +93,14 @@ public sealed record StorageKey(StorageScope Scope, string Uploader, ulong Id = 
                     throw ApiException.BadRequest("scope.partner must be a username.");
                 }
                 return $"uploads/dm/{uploader}/{partner}/{file}";
+            case "group":
+                return $"uploads/grp/{Require(scope.GroupId, "scope.groupId")}/{uploader}/{file}";
             case "avatar":
                 return $"uploads/avatar/{uploader}/{file}";
             case "icon":
                 return $"uploads/icon/{Require(scope.ServerId, "scope.serverId")}/{uploader}/{file}";
             default:
-                throw ApiException.BadRequest("scope.kind must be channel, dm, avatar or icon.");
+                throw ApiException.BadRequest("scope.kind must be channel, dm, group, avatar or icon.");
         }
     }
 

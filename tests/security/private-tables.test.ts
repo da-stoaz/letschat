@@ -13,6 +13,10 @@ const PRIVATE_TABLES = [
   'dm_server_invite',
   'dm_voice_participant',
   'friend',
+  'group_conversation',
+  'group_member',
+  'group_message',
+  'group_voice_participant',
   'invite',
   'join_request',
   'message',
@@ -42,7 +46,7 @@ describe('private tables are not readable over /sql', () => {
   it('does not leak rows through a scoped view to an anonymous caller', async () => {
     // The views are `public` but scope to `ctx.sender`; an anonymous identity
     // matches nothing, so they must come back empty rather than dumping data.
-    for (const view of ['my_direct_messages', 'my_channel_messages', 'my_visible_users']) {
+    for (const view of ['my_direct_messages', 'my_channel_messages', 'my_visible_users', 'my_groups', 'my_group_messages']) {
       const res = await anon.sql(`SELECT * FROM ${view}`)
       expect(res.error, `view ${view} should be queryable`).toBeNull()
       expect(res.rows, `view ${view} should be empty for anon`).toHaveLength(0)

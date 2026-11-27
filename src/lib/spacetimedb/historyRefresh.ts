@@ -1,7 +1,8 @@
 import type { DbConnection } from '../../generated'
 import { useMessagesStore } from '../../stores/messagesStore'
 import { useDmStore } from '../../stores/dmStore'
-import { mapDirectMessage, mapMessage, sameIdentity, toReducerIdentity } from './mappers'
+import { useGroupStore } from '../../stores/groupStore'
+import { mapDirectMessage, mapGroupMessage, mapMessage, sameIdentity, toReducerIdentity } from './mappers'
 
 const BATCH_SIZE = 200
 const REFRESH_INTERVAL_MS = 5_000
@@ -45,6 +46,18 @@ export function startHistoryRefresh(conn: DbConnection): () => void {
             .filter(row => (sameIdentity(row.senderIdentity, partner) && sameIdentity(row.recipientIdentity, me))
               || (sameIdentity(row.recipientIdentity, partner) && sameIdentity(row.senderIdentity, me)))
           useDmStore.getState().refreshOlderMessages(partner, requested, rows.map(mapDirectMessage), live)
+        }
+      }
+      for (const [key, cached] of Object.entries(useGroupStore.getState().olderByGroup)) {
+        const groupId = Number(key)
+        for (let offset = 0; offset < cached.length && current(); offset += BATCH_SIZE) {
+          const requested = cached.slice(offset, offset + BATCH_SIZE)
+          const rows = await conn.procedures.refreshGroupMessages({
+            groupId: BigInt(groupId), messageIds: requested.map(row => BigInt(row.id)),
+          })
+          if (!current()) return
+          const live = [...conn.db.my_group_messages.iter()].filter(row => row.groupId === BigInt(groupId)).map(mapGroupMessage)
+          useGroupStore.getState().refreshOlderMessages(groupId, requested, rows.map(mapGroupMessage), live)
         }
       }
     } catch (error) {

@@ -3,6 +3,7 @@ use spacetimedb::{Identity, ReducerContext, Table};
 use crate::helpers::{
     assert_or_err, find_channel, find_friend_row, require_account, require_channel_access,
 };
+use crate::reducers::groups::is_group_member;
 use crate::schema::*;
 
 fn parse_channel_scope(scope_key: &str) -> Option<u64> {
@@ -43,6 +44,10 @@ fn ensure_scope_allowed(ctx: &ReducerContext, scope_key: &str) -> Result<(), Str
             "friendship not accepted for dm scope",
         )?;
         return Ok(());
+    }
+
+    if let Some(group_id) = scope_key.strip_prefix("group:").and_then(|raw| raw.parse::<u64>().ok()) {
+        return assert_or_err(is_group_member(ctx, group_id, ctx.sender()), "not a group member");
     }
 
     Err("invalid typing scope".to_string())

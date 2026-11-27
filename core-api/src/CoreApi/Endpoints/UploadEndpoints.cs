@@ -588,6 +588,10 @@ public static class UploadEndpoints
                 return await Memo(memo, $"ch:{key.Id}", () => AnyRowAsync(
                     $"SELECT id FROM my_channels WHERE id = {key.Id}", $"channel {key.Id}"));
 
+            case StorageScope.Group:
+                return await Memo(memo, $"grp:{key.Id}", () => AnyRowAsync(
+                    $"SELECT id FROM my_groups WHERE id = {key.Id}", $"group {key.Id}"));
+
             case StorageScope.ServerIcon:
                 return await Memo(memo, $"srv:{key.Id}", () => AnyRowAsync(
                     $"SELECT id FROM my_servers WHERE id = {key.Id}", $"space {key.Id}"));

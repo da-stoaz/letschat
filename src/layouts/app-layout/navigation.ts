@@ -14,7 +14,7 @@ export function desktopListPath(pathname: string, serverIds: number[], activeSer
 export function parentListPath(pathname: string): string {
   const server = pathname.match(/^\/app\/(\d+)(?:\/([^/]+))?/)
   if (server) return server[2] === 'channels' ? '/app/spaces' : `/app/${server[1]}/channels`
-  return pathname.startsWith('/app/dm/') ? '/app/messages' : '/app/spaces'
+  return /^\/app\/(dm|group)\//.test(pathname) ? '/app/messages' : '/app/spaces'
 }
 
 export function paneWidths(width: number, sidebar: number, members: number, fullPane: boolean) {

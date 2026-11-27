@@ -2,6 +2,7 @@ mod archive;
 mod channels;
 mod direct_messages;
 mod dm_voice;
+pub(crate) mod groups;
 mod invites;
 mod join_requests;
 mod member_management;

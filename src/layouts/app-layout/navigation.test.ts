@@ -25,6 +25,7 @@ describe('responsive navigation', () => {
     ['/app/12/999', '/app/12/channels'],
     ['/app/dm/identity', '/app/messages'],
     ['/app/dm/friends', '/app/messages'],
+    ['/app/group/7', '/app/messages'],
     ['/app/settings', '/app/spaces'],
   ])('provides a parent for direct links: %s', (path, parent) => {
     expect(parentListPath(path)).toBe(parent)

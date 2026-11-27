@@ -8,6 +8,8 @@ import { normalizeIdentity, userInitials } from '../helpers'
 import { ChannelBarShell } from './ChannelBarShell'
 import type { DmChannelBarProps } from './types'
 import { cn } from '../../../lib/utils'
+import { useMatch } from 'react-router-dom'
+import { GroupList } from '../../../features/groups/GroupList'
 
 export function DmChannelBar({
   channelBarWidth,
@@ -22,6 +24,7 @@ export function DmChannelBar({
 }: DmChannelBarProps) {
   const showInCallText = channelBarWidth >= 320
   const showCallTime = channelBarWidth >= 290
+  const onGroup = useMatch('/app/group/:groupId') !== null
 
   return (
     <ChannelBarShell header={<CardTitle className="text-base">Messages</CardTitle>}>
@@ -29,12 +32,14 @@ export function DmChannelBar({
         <div className="space-y-3">
           <Button
             className="h-auto w-full min-w-0 justify-start gap-2 overflow-hidden rounded-lg py-2"
-            variant={activeDmIdentity === null ? 'secondary' : 'ghost'}
+            variant={activeDmIdentity === null && !onGroup ? 'secondary' : 'ghost'}
             onClick={onOpenFriends}
           >
             <MessageCircleIcon className="size-4" />
             <span className="truncate">Friends</span>
           </Button>
+
+          <GroupList />
 
           <section className="space-y-2">
 

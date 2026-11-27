@@ -3,7 +3,8 @@ namespace CoreApi.Services;
 /// <summary>
 /// A parsed LiveKit voice room name. Rooms are either a space voice channel
 /// (the channel id as a decimal string, e.g. <c>"42"</c>) or a direct-message
-/// pair (<c>"dm:&lt;identity&gt;:&lt;identity&gt;"</c>), matching the names the
+/// pair (<c>"dm:&lt;identity&gt;:&lt;identity&gt;"</c>), or a group DM
+/// (<c>"group:&lt;id&gt;"</c>), matching the names the
 /// client builds in <c>src/lib/livekit.ts</c>.
 ///
 /// <para>
@@ -17,7 +18,9 @@ public readonly struct VoiceRoom
 {
     public bool IsDm { get; private init; }
 
-    /// <summary>Channel id when <see cref="IsDm"/> is false.</summary>
+    public bool IsGroup { get; private init; }
+
+    /// <summary>Channel id for a channel room, group id for a group room.</summary>
     public ulong ChannelId { get; private init; }
 
     /// <summary>
@@ -57,6 +60,18 @@ public readonly struct VoiceRoom
                 IsDm = true,
                 RoomKey = $"{NormalizeIdentity(parts[1])}:{NormalizeIdentity(parts[2])}",
             };
+            return true;
+        }
+
+        if (value.StartsWith("group:", StringComparison.Ordinal))
+        {
+            // Strict decimal: the id is interpolated into a SQL query.
+            var raw = value["group:".Length..];
+            if (raw.Length == 0 || !raw.All(char.IsAsciiDigit) || !ulong.TryParse(raw, out var groupId))
+            {
+                return false;
+            }
+            parsed = new VoiceRoom { IsGroup = true, ChannelId = groupId, RoomKey = value };
             return true;
         }
 
