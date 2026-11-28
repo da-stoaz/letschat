@@ -202,7 +202,7 @@ services:
       # Which release's Compose files these are. core-api warns (log + admin
       # dashboard) when it differs from what its image was released with.
       # Not an operator setting: it changes only with downloaded Compose files.
-      LETSCHAT_COMPOSE_REVISION: "1"
+      LETSCHAT_COMPOSE_REVISION: "2"
       AUTH_BIND: "0.0.0.0:8787"
       ADMIN_BIND: "0.0.0.0:8788"
       AUTH_DATABASE_URL: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-auth};Username=${POSTGRES_USER:-letschat};Password=${POSTGRES_PASSWORD}"
@@ -420,9 +420,29 @@ services:
     healthcheck:
       # The root endpoint checks node health without authentication. BusyBox
       # wget is included in the upstream image; /rtc/validate requires auth.
-      test: ["CMD", "wget", "-q", "-T", "2", "-O", "/dev/null", "http://127.0.0.1:44380/"]
-      interval: 5s
-      timeout: 3s
+      #
+      # It also restarts LiveKit when the public IP changes. use_external_ip
+      # resolves the IP once at startup, so after a home connection's
+      # reconnect (often daily) ICE advertises a dead address: signalling
+      # works, every call fails with "ICE failed". The first check after a
+      # start records the IP; a different one later stops PID 1 (twice: the
+      # first SIGTERM drains, the second forces) and `restart:` brings it
+      # back with the new IP. /tmp survives a restart, hence the rm. A failed
+      # or malformed lookup changes nothing.
+      test:
+        - CMD-SHELL
+        - >-
+          wget -q -T 2 -O /dev/null http://127.0.0.1:44380/ || exit 1;
+          ip=$$(wget -q -T 5 -O - https://api.ipify.org) || exit 0;
+          case "$$ip" in ''|*[!0-9.]*) exit 0;; esac;
+          [ -s /tmp/public-ip ] || echo "$$ip" > /tmp/public-ip;
+          [ "$$ip" = "$$(cat /tmp/public-ip)" ] && exit 0;
+          echo "public IP changed to $$ip, restarting" > /proc/1/fd/1;
+          rm -f /tmp/public-ip; kill 1; sleep 2; kill 1
+      # Also paces the IP lookup; a call fails for at most this long.
+      interval: 60s
+      # Covers both lookups (2 s + 5 s) and the 2 s before the forced stop.
+      timeout: 10s
       retries: 3
       start_period: 10s
       start_interval: 5s
