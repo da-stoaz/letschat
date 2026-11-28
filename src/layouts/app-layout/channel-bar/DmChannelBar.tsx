@@ -1,4 +1,4 @@
-import { BellIcon, BellOffIcon, MessageCircleIcon, Volume2Icon } from 'lucide-react'
+import { BellIcon, BellOffIcon, MessageCircleIcon, PlusIcon, Volume2Icon } from 'lucide-react'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { CardTitle } from '@/components/ui/card'
@@ -8,6 +8,9 @@ import { normalizeIdentity, userInitials } from '../helpers'
 import { ChannelBarShell } from './ChannelBarShell'
 import type { DmChannelBarProps } from './types'
 import { cn } from '../../../lib/utils'
+import { useMatch, useNavigate } from 'react-router-dom'
+import { GroupRow } from '../../../features/groups/GroupRow'
+import { useGroupRows } from '../../../features/groups/people'
 
 export function DmChannelBar({
   channelBarWidth,
@@ -19,9 +22,18 @@ export function DmChannelBar({
   dmCallActiveByIdentity,
   onOpenFriends,
   onOpenDmContact,
+  onOpenCompose,
 }: DmChannelBarProps) {
   const showInCallText = channelBarWidth >= 320
   const showCallTime = channelBarWidth >= 290
+  const navigate = useNavigate()
+  const activeGroupId = Number(useMatch('/app/group/:groupId')?.params.groupId ?? 0) || null
+  const groupRows = useGroupRows()
+  // DMs and groups are one list, most recent activity first.
+  const conversations = [
+    ...dmContacts.map((contact) => ({ kind: 'dm' as const, at: contact.lastMessageAt ?? '', contact })),
+    ...groupRows.map((row) => ({ kind: 'group' as const, at: row.activeAt, row })),
+  ].sort((a, b) => b.at.localeCompare(a.at))
 
   return (
     <ChannelBarShell header={<CardTitle className="text-base">Messages</CardTitle>}>
@@ -29,17 +41,33 @@ export function DmChannelBar({
         <div className="space-y-3">
           <Button
             className="h-auto w-full min-w-0 justify-start gap-2 overflow-hidden rounded-lg py-2"
-            variant={activeDmIdentity === null ? 'secondary' : 'ghost'}
+            variant={activeDmIdentity === null && activeGroupId === null ? 'secondary' : 'ghost'}
             onClick={onOpenFriends}
           >
             <MessageCircleIcon className="size-4" />
             <span className="truncate">Friends</span>
           </Button>
 
-          <section className="space-y-2">
-
-            {dmContacts.length > 0 ? (
-              dmContacts.map((contact) => {
+          <section className="space-y-2" aria-label="Direct messages">
+            <div className="flex items-center justify-between px-1">
+              <h3 className="text-xs font-medium text-muted-foreground">Direct messages</h3>
+              <Button size="icon-xs" variant="ghost" aria-label="New message" title="New message" onClick={onOpenCompose}>
+                <PlusIcon className="size-3.5" />
+              </Button>
+            </div>
+            {conversations.length > 0 ? (
+              conversations.map((item) => {
+                if (item.kind === 'group') {
+                  return (
+                    <GroupRow
+                      key={`group:${item.row.group.id}`}
+                      row={item.row}
+                      active={activeGroupId === item.row.group.id}
+                      onOpen={() => navigate(`/app/group/${item.row.group.id}`)}
+                    />
+                  )
+                }
+                const { contact } = item
                 const inCall = Boolean(dmCallActiveByIdentity[contact.identity])
                 const unread = dmUnreadByIdentity[normalizeIdentity(contact.identity)] ?? 0
                 const muted = isUserMuted(contact.identity)
@@ -105,7 +133,7 @@ export function DmChannelBar({
                 )
               })
             ) : (
-              <p className="px-1 pt-1 text-xs text-muted-foreground">No active DM conversations yet.</p>
+              <p className="px-1 pt-1 text-xs text-muted-foreground">No conversations yet.</p>
             )}
           </section>
         </div>

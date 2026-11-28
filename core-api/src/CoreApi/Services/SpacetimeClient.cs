@@ -384,7 +384,9 @@ public sealed class SpacetimeClient(
 
     /// <summary>A log-safe room descriptor — no full identities in the log line.</summary>
     private static string RoomDescription(VoiceRoom room) =>
-        room.IsDm ? $"dm:{room.RoomKey[..Math.Min(12, room.RoomKey.Length)]}…" : $"channel:{room.ChannelId}";
+        room.IsDm ? $"dm:{room.RoomKey[..Math.Min(12, room.RoomKey.Length)]}…"
+        : room.IsGroup ? $"group:{room.ChannelId}"
+        : $"channel:{room.ChannelId}";
 
     /// <summary>Total reads before refusing; see <see cref="HasVoicePresenceAsync"/>.</summary>
     private const int PresenceReadAttempts = 3;
@@ -402,6 +404,8 @@ public sealed class SpacetimeClient(
         // so neither can carry SQL injection.
         var sql = room.IsDm
             ? $"SELECT user_identity FROM my_dm_voice_participants WHERE room_key = '{room.RoomKey}'"
+            : room.IsGroup
+            ? $"SELECT user_identity FROM my_group_voice_participants WHERE group_id = {room.ChannelId}"
             : $"SELECT user_identity FROM my_voice_participants WHERE channel_id = {room.ChannelId}";
 
         var rows = await QueryAsUserAsync(accountId, sql, $"voice presence room={RoomDescription(room)}", ct);

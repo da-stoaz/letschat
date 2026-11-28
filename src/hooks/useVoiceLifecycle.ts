@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { reducers } from '../lib/spacetimedb'
-import { leaveLiveKitVoice, leaveLiveKitDmVoice, retryCallCleanup, prepareCallReload, restoreCallAfterReload } from '../lib/livekit'
+import { leaveLiveKitVoice, leaveLiveKitDmVoice, leaveLiveKitGroupVoice, retryCallCleanup, prepareCallReload, restoreCallAfterReload } from '../lib/livekit'
 import { useConnectionStore } from '../stores/connectionStore'
 import { useDmVoiceSessionStore } from '../stores/dmVoiceSessionStore'
 import { useVoiceSessionStore } from '../stores/voiceSessionStore'
@@ -54,6 +54,8 @@ export function useVoiceLifecycle(): void {
       const channelId = store.joinedChannelId
       if (channelId !== null) {
         void leaveLiveKitVoice(channelId, room)
+      } else if (store.joinedGroupId !== null) {
+        void leaveLiveKitGroupVoice(store.joinedGroupId, room)
       }
     }
     room.on('disconnected', onDisconnected)
@@ -86,6 +88,9 @@ export function useVoiceLifecycle(): void {
     const voice = useVoiceSessionStore.getState()
     if (voice.room !== null && voice.joinedChannelId !== null) {
       void reducers.joinVoiceChannel(voice.joinedChannelId).catch(() => undefined)
+    }
+    if (voice.room !== null && voice.joinedGroupId !== null) {
+      void reducers.joinGroupVoice(voice.joinedGroupId).catch(() => undefined)
     }
     const dm = useDmVoiceSessionStore.getState()
     if (dm.room !== null && dm.joinedPartnerIdentity !== null) {

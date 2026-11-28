@@ -161,6 +161,27 @@ public sealed class Replication(ArchiveDatabase db, ILogger<Replication> logger)
         p => [(long)p.PinId, (long)p.ChannelId, (long)p.MessageId, p.PinnedBy.ToString(), p.PinnedAt.Micros()],
         p => [(long)p.PinId]);
 
+    private readonly TableReplicator<GroupConversation> _groups = new(
+        "archive_group_conversation",
+        ["id", "name", "owner_identity", "created_at"],
+        ["id"],
+        g => [(long)g.Id, g.Name, g.OwnerIdentity.ToString(), g.CreatedAt.Micros()],
+        g => [(long)g.Id]);
+
+    private readonly TableReplicator<GroupMember> _groupMembers = new(
+        "archive_group_member",
+        ["member_key", "group_id", "user_identity", "added_by", "joined_at"],
+        ["member_key"],
+        m => [m.MemberKey, (long)m.GroupId, m.UserIdentity.ToString(), m.AddedBy.ToString(), m.JoinedAt.Micros()],
+        m => [m.MemberKey]);
+
+    private readonly TableReplicator<GroupMessage> _groupMessages = new(
+        "archive_group_message",
+        ["id", "group_id", "sender_identity", "content", "sent_at", "edited_at"],
+        ["id"],
+        m => [(long)m.Id, (long)m.GroupId, m.SenderIdentity.ToString(), m.Content, m.SentAt.Micros(), m.EditedAt.Micros()],
+        m => [(long)m.Id]);
+
     /// <summary>The SQL queries the worker subscribes to — one per archive view.</summary>
     public static string[] SubscriptionQueries =>
     [
@@ -178,6 +199,9 @@ public sealed class Replication(ArchiveDatabase db, ILogger<Replication> logger)
         "SELECT * FROM archive_blocks",
         "SELECT * FROM archive_read_states",
         "SELECT * FROM archive_pinned_messages",
+        "SELECT * FROM archive_group_conversations",
+        "SELECT * FROM archive_group_members",
+        "SELECT * FROM archive_group_messages",
         "SELECT * FROM archive_replication_status",
     ];
 
@@ -198,6 +222,9 @@ public sealed class Replication(ArchiveDatabase db, ILogger<Replication> logger)
         Wire(conn, conn.Db.ArchiveBlocks, _blocks);
         Wire(conn, conn.Db.ArchiveReadStates, _readStates);
         Wire(conn, conn.Db.ArchivePinnedMessages, _pinnedMessages);
+        Wire(conn, conn.Db.ArchiveGroupConversations, _groups);
+        Wire(conn, conn.Db.ArchiveGroupMembers, _groupMembers);
+        Wire(conn, conn.Db.ArchiveGroupMessages, _groupMessages);
     }
 
     /// <summary>
@@ -232,6 +259,9 @@ public sealed class Replication(ArchiveDatabase db, ILogger<Replication> logger)
             Build(conn.Db.ArchiveBlocks, _blocks),
             Build(conn.Db.ArchiveReadStates, _readStates),
             Build(conn.Db.ArchivePinnedMessages, _pinnedMessages),
+            Build(conn.Db.ArchiveGroupConversations, _groups),
+            Build(conn.Db.ArchiveGroupMembers, _groupMembers),
+            Build(conn.Db.ArchiveGroupMessages, _groupMessages),
         };
 
         // GUARD: the archive_* views are gated on this worker's identity being

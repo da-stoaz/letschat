@@ -1,7 +1,8 @@
 import { CompatibilityError, ensureServerCompatibility } from '../compatibility'
 import { DbConnection, tables } from '../../generated'
 import { cancelPendingRefreshes, watchLiveTables } from './events'
-import { syncAll, resetClientState } from './sync'
+import { syncAll, syncGroupState, resetClientState } from './sync'
+import { useGroupStore } from '../../stores/groupStore'
 import { notify } from '../notifications'
 import { clearStoredAuthSessionToken } from '../authService'
 import { useConnectionStore, type ConnectionStatus } from '../../stores/connectionStore'
@@ -22,6 +23,7 @@ export type SpacetimeDBClient = {
 
 let connection: DbConnection | null = null
 let subscriptionHandle: { unsubscribe: () => void } | null = null
+let groupSubscriptionHandle: { unsubscribe: () => void } | null = null
 let connectPromise: Promise<void> | null = null
 let liveEventsEnabled = false
 let stopHistoryRefresh: (() => void) | null = null
@@ -88,6 +90,8 @@ function teardownConnection(closeSocket = false): void {
   cancelHistoryRequests()
   subscriptionHandle?.unsubscribe()
   subscriptionHandle = null
+  try { groupSubscriptionHandle?.unsubscribe() } catch { /* it may have failed on an older module */ }
+  groupSubscriptionHandle = null
   liveEventsEnabled = false
   // A queued rebuild closes over THIS connection; running it after a reconnect
   // would repopulate the stores from a dead connection's cache.
@@ -330,6 +334,21 @@ async function connectWithUri(uri: string, database: string, reportErrors: boole
         tables.my_bans,
       ])
 
+    // Group DMs are optional: a module from before them has no such views, and
+    // a failed query must not take the required subscription above down with
+    // it (protocol 1 is additive in both directions). The groups UI stays
+    // hidden until this applies.
+    groupSubscriptionHandle = nextConnection
+      .subscriptionBuilder()
+      .onApplied(() => syncGroupState(nextConnection))
+      .onError(() => useGroupStore.getState().setSupported(false))
+      .subscribe([
+        tables.my_groups,
+        tables.my_group_members,
+        tables.my_group_messages,
+        tables.my_group_voice_participants,
+      ])
+
     await firstSyncApplied
   } finally {
     clearTimeout(connectTimeout)
@@ -389,7 +408,15 @@ function scheduleReconnect(): void {
   }, delay)
 }
 
-export async function connect(): Promise<void> {
+export interface ConnectOptions {
+  /**
+   * The caller admitted this exact server a moment ago (`selectServer`). Every
+   * other connect, reconnects included, re-checks compatibility first.
+   */
+  compatibilityChecked?: boolean
+}
+
+export async function connect(options: ConnectOptions = {}): Promise<void> {
   intentionalDisconnect = false
   const generation = connectionGeneration
   const abandoned = () => generation !== connectionGeneration
@@ -404,7 +431,9 @@ export async function connect(): Promise<void> {
 
   const attemptPromise = (async () => {
     setStatus('connecting')
-    await ensureServerCompatibility(serverConfig, true)
+    // Skipping this saves a full round trip on every start: selectServer has
+    // just fetched and committed the same discovery document.
+    if (!options.compatibilityChecked) await ensureServerCompatibility(serverConfig, true)
     if (abandoned()) return
 
     // `reportErrors` controls whether a final-candidate failure surfaces a

@@ -39,6 +39,7 @@ export interface ChannelBarProps {
   activeDmIdentity: string | null
   dmCallActiveByIdentity: Record<string, boolean>
   onOpenDmContact: (identity: string) => void
+  onOpenCompose: () => void
 }
 
 export interface ServerChannelBarProps {
@@ -71,4 +72,5 @@ export interface DmChannelBarProps {
   dmCallActiveByIdentity: Record<string, boolean>
   onOpenFriends: () => void
   onOpenDmContact: (identity: string) => void
+  onOpenCompose: () => void
 }

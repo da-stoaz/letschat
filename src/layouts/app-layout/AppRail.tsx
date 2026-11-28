@@ -17,7 +17,7 @@ import {
   type SortingStrategy,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { MessageCircleIcon, PlusIcon, SettingsIcon, Volume2Icon } from 'lucide-react'
+import { CompassIcon, MessageCircleIcon, PlusIcon, SettingsIcon, Volume2Icon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Separator } from '@/components/ui/separator'
@@ -388,23 +388,23 @@ function RailDirectMessages({
       <TooltipTrigger
         render={
           <Button
-            variant={dmHomeActive ? 'secondary' : 'ghost'}
+            variant="secondary"
             size="icon"
-            className={`relative h-8 w-8 rounded-md ${dmHomeActive ? 'ring-1 ring-primary/70' : ''}`}
-            aria-label="Direct messages"
+            className={`relative mt-0.5 h-9 w-9 rounded-lg ${dmHomeActive ? 'ring-1 ring-primary/70' : ''}`}
+            aria-label="Messages"
             aria-current={dmHomeActive ? 'page' : undefined}
             onClick={onOpenDmHome}
           />
         }
       >
-        <MessageCircleIcon className="size-4" />
+        <img src={stealthChatLogo} alt="" className="h-6 w-6 object-contain" />
         {dmUnreadTotal > 0 ? (
           <span className="absolute -right-1 -top-1 inline-flex min-w-4 items-center justify-center rounded-full bg-cyan-400 px-1 text-[9px] font-semibold leading-4 text-cyan-950 shadow-md">
             {formatUnreadCount(dmUnreadTotal)}
           </span>
         ) : null}
       </TooltipTrigger>
-      <TooltipContent side="right">DM Home</TooltipContent>
+      <TooltipContent side="right">Messages</TooltipContent>
     </Tooltip>
 
     <Tooltip>
@@ -416,7 +416,7 @@ function RailDirectMessages({
         <MessageCircleIcon className="size-4" />
         <span className="absolute -right-0.5 -top-0.5 grid size-3 place-items-center rounded-full bg-primary text-[10px] leading-none text-primary-foreground">+</span>
       </TooltipTrigger>
-      <TooltipContent side="right">Compose DM</TooltipContent>
+      <TooltipContent side="right">New message</TooltipContent>
     </Tooltip>
 
     {quickDmContacts.length > 0 ? (
@@ -519,7 +519,10 @@ export function AppRail({
   }, [servers, syncServers])
 
   const dmUnreadTotal = countUnreadInDm()
-  const dmHomeActive = !isSettingsActive && !activeServerId && !activeDmIdentity
+  // One active item at a time: the Messages area lights Messages, unless the
+  // open conversation has its own quick-contact button below it.
+  const dmHomeActive = !isSettingsActive && !isDiscoverActive && !activeServerId
+    && !quickDmContacts.some((contact) => contact.identity === activeDmIdentity)
 
   const [activeDragId, setActiveDragId] = useState<string | null>(null)
   const [tempCollapsedGroupId, setTempCollapsedGroupId] = useState<string | null>(null)
@@ -723,23 +726,9 @@ export function AppRail({
   return (
     <Card className="flex h-full min-h-0 flex-col border-border/60 bg-card/80 backdrop-blur py-0">
       <CardContent className="flex min-h-0 flex-1 flex-col items-center gap-1 px-0 py-1">
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                variant="secondary"
-                size="icon"
-                className={`relative mt-0.5 h-9 w-9 rounded-lg ${isDiscoverActive ? 'ring-1 ring-primary/70' : ''}`}
-                aria-label="Discover spaces"
-                aria-current={isDiscoverActive ? 'page' : undefined}
-                onClick={onOpenDiscover}
-              />
-            }
-          >
-            <img src={stealthChatLogo} alt="" className="h-6 w-6 object-contain" />
-          </TooltipTrigger>
-          <TooltipContent side="right">Discover Spaces</TooltipContent>
-        </Tooltip>
+        <RailDirectMessages dmHomeActive={dmHomeActive} dmUnreadTotal={dmUnreadTotal} activeDmIdentity={activeDmIdentity}
+          quickDmContacts={quickDmContacts} onOpenDmHome={onOpenDmHome} onOpenDmCompose={onOpenDmCompose}
+          onOpenDmContact={onOpenDmContact} dmUnreadByIdentity={dmUnreadByIdentity} dmCallActiveByIdentity={dmCallActiveByIdentity} />
 
         <Separator className="my-0.5" />
 
@@ -779,15 +768,29 @@ export function AppRail({
                   <TooltipContent side="right">Create Space</TooltipContent>
                 </Tooltip>
               </div>
+
+              <div className="flex items-center justify-center mb-0.5">
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <Button
+                        variant={isDiscoverActive ? 'secondary' : 'ghost'}
+                        size="icon"
+                        className={`h-9 w-9 rounded-lg ${isDiscoverActive ? 'ring-1 ring-primary/70' : ''}`}
+                        aria-label="Discover spaces"
+                        aria-current={isDiscoverActive ? 'page' : undefined}
+                        onClick={onOpenDiscover}
+                      />
+                    }
+                  >
+                    <CompassIcon className="size-4" />
+                  </TooltipTrigger>
+                  <TooltipContent side="right">Discover Spaces</TooltipContent>
+                </Tooltip>
+              </div>
             </div>
           </div>
         </div>
-
-        <Separator className="my-0.5" />
-
-        <RailDirectMessages dmHomeActive={dmHomeActive} dmUnreadTotal={dmUnreadTotal} activeDmIdentity={activeDmIdentity}
-          quickDmContacts={quickDmContacts} onOpenDmHome={onOpenDmHome} onOpenDmCompose={onOpenDmCompose}
-          onOpenDmContact={onOpenDmContact} dmUnreadByIdentity={dmUnreadByIdentity} dmCallActiveByIdentity={dmCallActiveByIdentity} />
 
         <div className="mt-auto" />
 

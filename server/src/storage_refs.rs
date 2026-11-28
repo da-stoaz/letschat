@@ -30,6 +30,7 @@ struct Attachment {
 pub(crate) enum AttachmentScope {
     Channel(u64),
     DirectMessage(Identity),
+    Group(u64),
 }
 
 pub(crate) fn message_owner_key(message_id: u64) -> String {
@@ -38,6 +39,10 @@ pub(crate) fn message_owner_key(message_id: u64) -> String {
 
 pub(crate) fn direct_message_owner_key(message_id: u64) -> String {
     format!("dm:{message_id}")
+}
+
+pub(crate) fn group_message_owner_key(message_id: u64) -> String {
+    format!("grp:{message_id}")
 }
 
 pub(crate) fn avatar_owner_key(username: &str) -> String {
@@ -59,7 +64,7 @@ pub(crate) fn sync_message_references(
     let sender_name = username(ctx, sender)?;
     let partner_name = match scope {
         AttachmentScope::DirectMessage(partner) => Some(username(ctx, partner)?),
-        AttachmentScope::Channel(_) => None,
+        AttachmentScope::Channel(_) | AttachmentScope::Group(_) => None,
     };
 
     for key in &keys {
@@ -75,6 +80,7 @@ pub(crate) fn sync_message_references(
                     partner_name.as_deref().unwrap_or_default(),
                 ) || is_legacy_key(key, &sender_name)
             }
+            AttachmentScope::Group(group_id) => is_group_key(key, group_id, &sender_name),
         };
         if !valid {
             return Err("attachment storage key does not match this message".into());
@@ -266,6 +272,9 @@ pub fn rebuild_storage_references(ctx: &ReducerContext) -> Result<(), String> {
     }
     for row in ctx.db.direct_message().iter() {
         restore_message_references(ctx, direct_message_owner_key(row.id), &row.content);
+    }
+    for row in ctx.db.group_message().iter() {
+        restore_message_references(ctx, group_message_owner_key(row.id), &row.content);
     }
     for row in ctx.db.user().iter() {
         restore_single_reference(
@@ -488,6 +497,16 @@ fn is_dm_key(key: &str, uploader: &str, partner: &str) -> bool {
         && p[1] == "dm"
         && p[2] == uploader
         && p[3] == partner
+        && !p[4].is_empty()
+}
+
+fn is_group_key(key: &str, group_id: u64, uploader: &str) -> bool {
+    let p = parts(key);
+    p.len() == 5
+        && p[0] == "uploads"
+        && p[1] == "grp"
+        && p[2] == group_id.to_string()
+        && p[3] == uploader
         && !p[4].is_empty()
 }
 

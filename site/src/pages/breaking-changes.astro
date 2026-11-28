@@ -4,6 +4,15 @@ import Callout from "@/components/Callout.astro";
 
 const changes = [
   {
+    version: "v1.10.0",
+    date: "November 2026",
+    items: [
+      "LiveKit restarts itself within a minute when the server's public IP changes. Before, calls failed with \"ICE failed\" after an ISP reconnect until LiveKit was restarted by hand.",
+      "Group DMs. Apps older than 1.10 don't show groups; desktop apps update themselves.",
+    ],
+    migration: "Download docker-compose.prod.base.yml from the 1.10.0 release (the LiveKit healthcheck changed), then run docker compose pull && docker compose up -d. This recreates LiveKit once, so active calls drop. Without the new Compose file the images still work, but core-api warns and the IP watchdog is missing.",
+  },
+  {
     version: "v1.9.0",
     date: "November 2026",
     items: [

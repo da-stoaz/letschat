@@ -126,7 +126,8 @@ across equal timestamps requires both the updated client and module.
 Backfilled channel/DM rows are revalidated by ID in batches of at most 200.
 Each connection starts a refresh after its initial subscription applies, then
 five seconds after each completed cycle; returning to a visible tab also
-refreshes. The `refresh_channel_messages` / `refresh_direct_messages` procedures
+refreshes. The `refresh_channel_messages` / `refresh_direct_messages` /
+`refresh_group_messages` procedures
 recheck read access and use primary-key lookups. Edits and deletion flags replace
 cached values; absent or inaccessible IDs remove them. Live rows win overlapping
 updates, and stopped connections cannot apply late refresh or paging replies.
@@ -289,9 +290,20 @@ The authoritative definitions live in `server/src/schema.rs`. Major groups are:
 - identity and communities: `User`, `Server`, `ServerMember`, `Ban`,
   `JoinRequest`, `Invite`, `DmServerInvite`
 - chat: `Channel`, `Message`, `PinnedMessage`, `DirectMessage`, `ReadState`
+- group DMs: `GroupConversation`, `GroupMember`, `GroupMessage`
 - social and ephemeral state: `Friend`, `Block`, `PresenceState`,
   `TypingState`
-- calls: `VoiceParticipant`, `DmVoiceParticipant`
+- calls: `VoiceParticipant`, `DmVoiceParticipant`, `GroupVoiceParticipant`
+
+Group DMs hold 3–10 accepted friends. Typing and read state use the scope
+`group:<id>`, which is also the LiveKit room name and the E2EE conversation id;
+attachments use `uploads/grp/<id>/<uploader>/<file>`. The client subscribes to
+the four `my_group*` views in a second, optional subscription so it still
+connects to a module from before groups (the Groups section then stays hidden).
+Group calls use the LiveKit room `group:<id>` and share the voice session with
+space voice channels (one call at a time); presence, token and the LiveKit
+reconciler gate them exactly like channel calls. Starting a call posts a
+`call_started` system message; there is no ringing.
 
 After changing the schema or reducer signatures, republish and regenerate the
 TypeScript bindings:

@@ -1,5 +1,6 @@
 import { tauriCommands, type NotificationPermissionState } from './tauri'
 import { useUiStore } from '../stores/uiStore'
+import { useGroupStore } from '../stores/groupStore'
 import type { Identity } from '../types/domain'
 
 type NotificationPriority = 'normal' | 'silent'
@@ -361,7 +362,8 @@ export function getTotalUnreadCount(): number {
   const ui = useUiStore.getState()
   const channelUnread = Object.values(ui.unreadByChannel).reduce((sum, value) => sum + value, 0)
   const dmUnread = Object.values(ui.unreadByDmPartner).reduce((sum, value) => sum + value, 0)
-  return channelUnread + dmUnread
+  const groupUnread = Object.values(useGroupStore.getState().unreadByGroup).reduce((sum, value) => sum + value, 0)
+  return channelUnread + dmUnread + groupUnread
 }
 
 export async function syncUnreadBadgeCount(): Promise<void> {

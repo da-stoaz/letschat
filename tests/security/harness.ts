@@ -11,6 +11,8 @@ import { execFileSync } from 'node:child_process'
 
 export const BASE = process.env.STDB_URL ?? 'http://127.0.0.1:4300'
 export const DB = process.env.STDB_TEST_DB ?? 'letschattest'
+/** The module the suite publishes; global setup builds it unless overridden. */
+export const MODULE_BIN = process.env.STDB_MODULE_BIN ?? 'server/target/wasm32-unknown-unknown/release/letschat_server.wasm'
 
 // SpacetimeDB's `/call` rejects a Content-Type that carries a charset, so we
 // send a bare `application/json`.

@@ -158,7 +158,8 @@ describe('rejected stored SpacetimeDB token', () => {
     expect(localStorage.getItem('letschat.auth_session_token')).toBeNull()
     expect(mocks.clearStoredAuthSessionToken).toHaveBeenCalledOnce()
     expect(mocks.disconnect).toHaveBeenCalledOnce()
-    expect(mocks.unsubscribe).toHaveBeenCalledOnce()
+    // The required subscription and the optional group-DM one.
+    expect(mocks.unsubscribe).toHaveBeenCalledTimes(2)
     expect(mocks.resetClientState).toHaveBeenCalledOnce()
     expect(mocks.connectionState).toMatchObject({
       status: 'error',

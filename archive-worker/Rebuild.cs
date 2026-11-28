@@ -42,12 +42,18 @@ public sealed class Rebuild(WorkerOptions options, ILogger<Rebuild> logger)
         var pins = await ReadPinnedMessagesAsync(db, ct);
         var messages = await ReadMessagesAsync(db, ct);
         var dms = await ReadDirectMessagesAsync(db, ct);
+        var groups = await ReadGroupsAsync(db, ct);
+        var groupMembers = await ReadGroupMembersAsync(db, ct);
+        var groupMessages = await ReadGroupMessagesAsync(db, ct);
 
         logger.LogInformation(
             "Rebuild: {U} user, {S} server, {C} channel, {M} member, {B} ban, {J} join_request, " +
             "{I} invite, {D} dm_invite, {F} friend, {Bl} block, {R} read_state, {P} pinned, {Msg} message, {Dm} direct_message.",
             users.Count, servers.Count, channels.Count, members.Count, bans.Count, joinRequests.Count,
             invites.Count, dmInvites.Count, friends.Count, blocks.Count, readStates.Count, pins.Count, messages.Count, dms.Count);
+        logger.LogInformation(
+            "Rebuild: {G} group, {Gm} group_member, {Gmsg} group_message.",
+            groups.Count, groupMembers.Count, groupMessages.Count);
 
         var confirmed = new ConfirmedRestore(conn.FrameTick, TimeSpan.FromMinutes(1));
         conn.Reducers.OnArchiveRestoreUser += (ctx, _) => confirmed.Complete(ctx.Event.Status);
@@ -64,6 +70,9 @@ public sealed class Rebuild(WorkerOptions options, ILogger<Rebuild> logger)
         conn.Reducers.OnArchiveRestorePinnedMessage += (ctx, _) => confirmed.Complete(ctx.Event.Status);
         conn.Reducers.OnArchiveRestoreMessage += (ctx, _) => confirmed.Complete(ctx.Event.Status);
         conn.Reducers.OnArchiveRestoreDirectMessage += (ctx, _) => confirmed.Complete(ctx.Event.Status);
+        conn.Reducers.OnArchiveRestoreGroupConversation += (ctx, _) => confirmed.Complete(ctx.Event.Status);
+        conn.Reducers.OnArchiveRestoreGroupMember += (ctx, _) => confirmed.Complete(ctx.Event.Status);
+        conn.Reducers.OnArchiveRestoreGroupMessage += (ctx, _) => confirmed.Complete(ctx.Event.Status);
 
         await SubmitAllAsync(users, conn.Reducers.ArchiveRestoreUser, confirmed, ct);
         await SubmitAllAsync(servers, conn.Reducers.ArchiveRestoreServer, confirmed, ct);
@@ -79,6 +88,9 @@ public sealed class Rebuild(WorkerOptions options, ILogger<Rebuild> logger)
         await SubmitAllAsync(pins, conn.Reducers.ArchiveRestorePinnedMessage, confirmed, ct);
         await SubmitAllAsync(messages, conn.Reducers.ArchiveRestoreMessage, confirmed, ct);
         await SubmitAllAsync(dms, conn.Reducers.ArchiveRestoreDirectMessage, confirmed, ct);
+        await SubmitAllAsync(groups, conn.Reducers.ArchiveRestoreGroupConversation, confirmed, ct);
+        await SubmitAllAsync(groupMembers, conn.Reducers.ArchiveRestoreGroupMember, confirmed, ct);
+        await SubmitAllAsync(groupMessages, conn.Reducers.ArchiveRestoreGroupMessage, confirmed, ct);
 
         logger.LogInformation("Rebuild: all durable tables committed successfully.");
     }
@@ -208,6 +220,28 @@ public sealed class Rebuild(WorkerOptions options, ILogger<Rebuild> logger)
         {
             Id = U64(x, 0), SenderIdentity = Id(x, 1), RecipientIdentity = Id(x, 2), Content = x.Str(3),
             SentAt = Ts(x, 4), EditedAt = NTs(x, 5), DeletedBySender = x.Bool(6), DeletedByRecipient = x.Bool(7),
+        }).ToList();
+
+    private static async Task<List<GroupConversation>> ReadGroupsAsync(NpgsqlConnection db, CancellationToken ct) =>
+        (await QueryAsync(db, "SELECT id, name, owner_identity, created_at FROM archive_group_conversation", ct))
+        .Select(x => new GroupConversation
+        {
+            Id = U64(x, 0), Name = x.NStr(1), OwnerIdentity = Id(x, 2), CreatedAt = Ts(x, 3),
+        }).ToList();
+
+    private static async Task<List<GroupMember>> ReadGroupMembersAsync(NpgsqlConnection db, CancellationToken ct) =>
+        (await QueryAsync(db, "SELECT member_key, group_id, user_identity, added_by, joined_at FROM archive_group_member", ct))
+        .Select(x => new GroupMember
+        {
+            MemberKey = x.Str(0), GroupId = U64(x, 1), UserIdentity = Id(x, 2), AddedBy = Id(x, 3), JoinedAt = Ts(x, 4),
+        }).ToList();
+
+    private static async Task<List<GroupMessage>> ReadGroupMessagesAsync(NpgsqlConnection db, CancellationToken ct) =>
+        (await QueryAsync(db, "SELECT id, group_id, sender_identity, content, sent_at, edited_at FROM archive_group_message", ct))
+        .Select(x => new GroupMessage
+        {
+            Id = U64(x, 0), GroupId = U64(x, 1), SenderIdentity = Id(x, 2), Content = x.Str(3),
+            SentAt = Ts(x, 4), EditedAt = NTs(x, 5),
         }).ToList();
 
     // ── Column decoders ──

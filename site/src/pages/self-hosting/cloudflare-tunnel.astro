@@ -324,7 +324,7 @@ psql -U letschat -d archive -c 'SELECT count(*) FROM archive_user;'
       </ul>
       <p class="guide-prose text-sm">
         Don't forward <code>44380</code> — that's signalling, and it already goes through the tunnel.
-        A dynamic public IP is fine; only an IP change mid-call needs a LiveKit restart to recover.
+        A dynamic public IP is fine: LiveKit notices an IP change within a minute and restarts itself to advertise the new one.
       </p>
     </article>
 

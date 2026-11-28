@@ -35,6 +35,7 @@ import {
 
 // Import all reducer arg schemas
 import AcceptFriendRequestReducer from "./accept_friend_request_reducer";
+import AddGroupMemberReducer from "./add_group_member_reducer";
 import AdminSetAccountAccessReducer from "./admin_set_account_access_reducer";
 import AdminUnlistServerReducer from "./admin_unlist_server_reducer";
 import ApproveJoinRequestReducer from "./approve_join_request_reducer";
@@ -45,6 +46,9 @@ import ArchiveRestoreChannelReducer from "./archive_restore_channel_reducer";
 import ArchiveRestoreDirectMessageReducer from "./archive_restore_direct_message_reducer";
 import ArchiveRestoreDmServerInviteReducer from "./archive_restore_dm_server_invite_reducer";
 import ArchiveRestoreFriendReducer from "./archive_restore_friend_reducer";
+import ArchiveRestoreGroupConversationReducer from "./archive_restore_group_conversation_reducer";
+import ArchiveRestoreGroupMemberReducer from "./archive_restore_group_member_reducer";
+import ArchiveRestoreGroupMessageReducer from "./archive_restore_group_message_reducer";
 import ArchiveRestoreInviteReducer from "./archive_restore_invite_reducer";
 import ArchiveRestoreJoinRequestReducer from "./archive_restore_join_request_reducer";
 import ArchiveRestoreMessageReducer from "./archive_restore_message_reducer";
@@ -59,6 +63,7 @@ import CancelJoinRequestReducer from "./cancel_join_request_reducer";
 import ClaimUnreferencedStorageReducer from "./claim_unreferenced_storage_reducer";
 import CleanupExpiredInvitesReducer from "./cleanup_expired_invites_reducer";
 import CreateChannelReducer from "./create_channel_reducer";
+import CreateGroupReducer from "./create_group_reducer";
 import CreateInviteReducer from "./create_invite_reducer";
 import CreateServerReducer from "./create_server_reducer";
 import DeclineFriendRequestReducer from "./decline_friend_request_reducer";
@@ -66,20 +71,26 @@ import DeclineJoinRequestReducer from "./decline_join_request_reducer";
 import DeleteChannelReducer from "./delete_channel_reducer";
 import DeleteChannelSectionReducer from "./delete_channel_section_reducer";
 import DeleteDirectMessageReducer from "./delete_direct_message_reducer";
+import DeleteGroupMessageReducer from "./delete_group_message_reducer";
 import DeleteInviteReducer from "./delete_invite_reducer";
 import DeleteMessageReducer from "./delete_message_reducer";
 import DeleteServerReducer from "./delete_server_reducer";
 import EditDirectMessageReducer from "./edit_direct_message_reducer";
+import EditGroupMessageReducer from "./edit_group_message_reducer";
 import EditMessageReducer from "./edit_message_reducer";
 import JoinDiscoverableServerReducer from "./join_discoverable_server_reducer";
 import JoinDmVoiceReducer from "./join_dm_voice_reducer";
+import JoinGroupVoiceReducer from "./join_group_voice_reducer";
 import JoinVoiceChannelReducer from "./join_voice_channel_reducer";
 import KickMemberReducer from "./kick_member_reducer";
 import LeaveDmVoiceReducer from "./leave_dm_voice_reducer";
+import LeaveGroupReducer from "./leave_group_reducer";
+import LeaveGroupVoiceReducer from "./leave_group_voice_reducer";
 import LeaveServerReducer from "./leave_server_reducer";
 import LeaveVoiceChannelReducer from "./leave_voice_channel_reducer";
 import MarkChannelReadReducer from "./mark_channel_read_reducer";
 import MarkDmReadReducer from "./mark_dm_read_reducer";
+import MarkGroupReadReducer from "./mark_group_read_reducer";
 import MoveChannelReducer from "./move_channel_reducer";
 import MoveChannelRelativeReducer from "./move_channel_relative_reducer";
 import MoveChannelToReducer from "./move_channel_to_reducer";
@@ -89,7 +100,9 @@ import RegisterUserReducer from "./register_user_reducer";
 import RekeyIdentitiesReducer from "./rekey_identities_reducer";
 import ReleaseStorageInitFenceReducer from "./release_storage_init_fence_reducer";
 import RemoveFriendReducer from "./remove_friend_reducer";
+import RemoveGroupMemberReducer from "./remove_group_member_reducer";
 import RemoveTimeoutReducer from "./remove_timeout_reducer";
+import RenameGroupReducer from "./rename_group_reducer";
 import RenameServerReducer from "./rename_server_reducer";
 import RequestToJoinReducer from "./request_to_join_reducer";
 import RespondDmServerInviteReducer from "./respond_dm_server_invite_reducer";
@@ -97,6 +110,7 @@ import SendDirectMessageReducer from "./send_direct_message_reducer";
 import SendDmServerInviteReducer from "./send_dm_server_invite_reducer";
 import SendFriendRequestReducer from "./send_friend_request_reducer";
 import SendFriendRequestByUsernameReducer from "./send_friend_request_by_username_reducer";
+import SendGroupMessageReducer from "./send_group_message_reducer";
 import SendMessageReducer from "./send_message_reducer";
 import SetArchiveServiceIdentityReducer from "./set_archive_service_identity_reducer";
 import SetChannelSectionReducer from "./set_channel_section_reducer";
@@ -112,12 +126,14 @@ import SetTypingStateReducer from "./set_typing_state_reducer";
 import SetUserAdminReducer from "./set_user_admin_reducer";
 import TimeoutMemberReducer from "./timeout_member_reducer";
 import TouchPresenceReducer from "./touch_presence_reducer";
+import TransferGroupOwnershipReducer from "./transfer_group_ownership_reducer";
 import TransferOwnershipReducer from "./transfer_ownership_reducer";
 import UnbanMemberReducer from "./unban_member_reducer";
 import UnblockUserReducer from "./unblock_user_reducer";
 import UnpinMessageReducer from "./unpin_message_reducer";
 import UpdateChannelReducer from "./update_channel_reducer";
 import UpdateDmVoiceStateReducer from "./update_dm_voice_state_reducer";
+import UpdateGroupVoiceStateReducer from "./update_group_voice_state_reducer";
 import UpdateProfileReducer from "./update_profile_reducer";
 import UpdateVoiceStateReducer from "./update_voice_state_reducer";
 import UseInviteReducer from "./use_invite_reducer";
@@ -128,9 +144,11 @@ import * as LoadOlderChannelMessagesProcedure from "./load_older_channel_message
 import * as LoadOlderChannelMessagesPageProcedure from "./load_older_channel_messages_page_procedure";
 import * as LoadOlderDirectMessagesProcedure from "./load_older_direct_messages_procedure";
 import * as LoadOlderDirectMessagesPageProcedure from "./load_older_direct_messages_page_procedure";
+import * as LoadOlderGroupMessagesPageProcedure from "./load_older_group_messages_page_procedure";
 import * as LoadPinnedChannelMessagesProcedure from "./load_pinned_channel_messages_procedure";
 import * as RefreshChannelMessagesProcedure from "./refresh_channel_messages_procedure";
 import * as RefreshDirectMessagesProcedure from "./refresh_direct_messages_procedure";
+import * as RefreshGroupMessagesProcedure from "./refresh_group_messages_procedure";
 import * as ResolveInviteServerProcedure from "./resolve_invite_server_procedure";
 
 // Import all table schema definitions
@@ -140,6 +158,9 @@ import ArchiveChannelsRow from "./archive_channels_table";
 import ArchiveDirectMessagesRow from "./archive_direct_messages_table";
 import ArchiveDmServerInvitesRow from "./archive_dm_server_invites_table";
 import ArchiveFriendsRow from "./archive_friends_table";
+import ArchiveGroupConversationsRow from "./archive_group_conversations_table";
+import ArchiveGroupMembersRow from "./archive_group_members_table";
+import ArchiveGroupMessagesRow from "./archive_group_messages_table";
 import ArchiveInvitesRow from "./archive_invites_table";
 import ArchiveJoinRequestsRow from "./archive_join_requests_table";
 import ArchiveMessagesRow from "./archive_messages_table";
@@ -159,6 +180,10 @@ import MyDirectMessagesRow from "./my_direct_messages_table";
 import MyDmServerInvitesRow from "./my_dm_server_invites_table";
 import MyDmVoiceParticipantsRow from "./my_dm_voice_participants_table";
 import MyFriendsRow from "./my_friends_table";
+import MyGroupMembersRow from "./my_group_members_table";
+import MyGroupMessagesRow from "./my_group_messages_table";
+import MyGroupVoiceParticipantsRow from "./my_group_voice_participants_table";
+import MyGroupsRow from "./my_groups_table";
 import MyInvitesRow from "./my_invites_table";
 import MyJoinRequestsRow from "./my_join_requests_table";
 import MyPinnedMessagesRow from "./my_pinned_messages_table";
@@ -240,6 +265,27 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, ArchiveFriendsRow),
+  archiveGroupConversations: __table({
+    name: 'archive_group_conversations',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, ArchiveGroupConversationsRow),
+  archiveGroupMembers: __table({
+    name: 'archive_group_members',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, ArchiveGroupMembersRow),
+  archiveGroupMessages: __table({
+    name: 'archive_group_messages',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, ArchiveGroupMessagesRow),
   archiveInvites: __table({
     name: 'archive_invites',
     indexes: [
@@ -366,6 +412,34 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, MyFriendsRow),
+  myGroupMembers: __table({
+    name: 'my_group_members',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, MyGroupMembersRow),
+  myGroupMessages: __table({
+    name: 'my_group_messages',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, MyGroupMessagesRow),
+  myGroupVoiceParticipants: __table({
+    name: 'my_group_voice_participants',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, MyGroupVoiceParticipantsRow),
+  myGroups: __table({
+    name: 'my_groups',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, MyGroupsRow),
   myInvites: __table({
     name: 'my_invites',
     indexes: [
@@ -448,6 +522,7 @@ const tablesSchema = __schema({
 /** The schema information for all reducers in this module. This is defined the same way as the reducers would have been defined in the server, except the body of the reducer is omitted in code generation. */
 const reducersSchema = __reducers(
   __reducerSchema("accept_friend_request", AcceptFriendRequestReducer),
+  __reducerSchema("add_group_member", AddGroupMemberReducer),
   __reducerSchema("admin_set_account_access", AdminSetAccountAccessReducer),
   __reducerSchema("admin_unlist_server", AdminUnlistServerReducer),
   __reducerSchema("approve_join_request", ApproveJoinRequestReducer),
@@ -458,6 +533,9 @@ const reducersSchema = __reducers(
   __reducerSchema("archive_restore_direct_message", ArchiveRestoreDirectMessageReducer),
   __reducerSchema("archive_restore_dm_server_invite", ArchiveRestoreDmServerInviteReducer),
   __reducerSchema("archive_restore_friend", ArchiveRestoreFriendReducer),
+  __reducerSchema("archive_restore_group_conversation", ArchiveRestoreGroupConversationReducer),
+  __reducerSchema("archive_restore_group_member", ArchiveRestoreGroupMemberReducer),
+  __reducerSchema("archive_restore_group_message", ArchiveRestoreGroupMessageReducer),
   __reducerSchema("archive_restore_invite", ArchiveRestoreInviteReducer),
   __reducerSchema("archive_restore_join_request", ArchiveRestoreJoinRequestReducer),
   __reducerSchema("archive_restore_message", ArchiveRestoreMessageReducer),
@@ -472,6 +550,7 @@ const reducersSchema = __reducers(
   __reducerSchema("claim_unreferenced_storage", ClaimUnreferencedStorageReducer),
   __reducerSchema("cleanup_expired_invites", CleanupExpiredInvitesReducer),
   __reducerSchema("create_channel", CreateChannelReducer),
+  __reducerSchema("create_group", CreateGroupReducer),
   __reducerSchema("create_invite", CreateInviteReducer),
   __reducerSchema("create_server", CreateServerReducer),
   __reducerSchema("decline_friend_request", DeclineFriendRequestReducer),
@@ -479,20 +558,26 @@ const reducersSchema = __reducers(
   __reducerSchema("delete_channel", DeleteChannelReducer),
   __reducerSchema("delete_channel_section", DeleteChannelSectionReducer),
   __reducerSchema("delete_direct_message", DeleteDirectMessageReducer),
+  __reducerSchema("delete_group_message", DeleteGroupMessageReducer),
   __reducerSchema("delete_invite", DeleteInviteReducer),
   __reducerSchema("delete_message", DeleteMessageReducer),
   __reducerSchema("delete_server", DeleteServerReducer),
   __reducerSchema("edit_direct_message", EditDirectMessageReducer),
+  __reducerSchema("edit_group_message", EditGroupMessageReducer),
   __reducerSchema("edit_message", EditMessageReducer),
   __reducerSchema("join_discoverable_server", JoinDiscoverableServerReducer),
   __reducerSchema("join_dm_voice", JoinDmVoiceReducer),
+  __reducerSchema("join_group_voice", JoinGroupVoiceReducer),
   __reducerSchema("join_voice_channel", JoinVoiceChannelReducer),
   __reducerSchema("kick_member", KickMemberReducer),
   __reducerSchema("leave_dm_voice", LeaveDmVoiceReducer),
+  __reducerSchema("leave_group", LeaveGroupReducer),
+  __reducerSchema("leave_group_voice", LeaveGroupVoiceReducer),
   __reducerSchema("leave_server", LeaveServerReducer),
   __reducerSchema("leave_voice_channel", LeaveVoiceChannelReducer),
   __reducerSchema("mark_channel_read", MarkChannelReadReducer),
   __reducerSchema("mark_dm_read", MarkDmReadReducer),
+  __reducerSchema("mark_group_read", MarkGroupReadReducer),
   __reducerSchema("move_channel", MoveChannelReducer),
   __reducerSchema("move_channel_relative", MoveChannelRelativeReducer),
   __reducerSchema("move_channel_to", MoveChannelToReducer),
@@ -502,7 +587,9 @@ const reducersSchema = __reducers(
   __reducerSchema("rekey_identities", RekeyIdentitiesReducer),
   __reducerSchema("release_storage_init_fence", ReleaseStorageInitFenceReducer),
   __reducerSchema("remove_friend", RemoveFriendReducer),
+  __reducerSchema("remove_group_member", RemoveGroupMemberReducer),
   __reducerSchema("remove_timeout", RemoveTimeoutReducer),
+  __reducerSchema("rename_group", RenameGroupReducer),
   __reducerSchema("rename_server", RenameServerReducer),
   __reducerSchema("request_to_join", RequestToJoinReducer),
   __reducerSchema("respond_dm_server_invite", RespondDmServerInviteReducer),
@@ -510,6 +597,7 @@ const reducersSchema = __reducers(
   __reducerSchema("send_dm_server_invite", SendDmServerInviteReducer),
   __reducerSchema("send_friend_request", SendFriendRequestReducer),
   __reducerSchema("send_friend_request_by_username", SendFriendRequestByUsernameReducer),
+  __reducerSchema("send_group_message", SendGroupMessageReducer),
   __reducerSchema("send_message", SendMessageReducer),
   __reducerSchema("set_archive_service_identity", SetArchiveServiceIdentityReducer),
   __reducerSchema("set_channel_section", SetChannelSectionReducer),
@@ -525,12 +613,14 @@ const reducersSchema = __reducers(
   __reducerSchema("set_user_admin", SetUserAdminReducer),
   __reducerSchema("timeout_member", TimeoutMemberReducer),
   __reducerSchema("touch_presence", TouchPresenceReducer),
+  __reducerSchema("transfer_group_ownership", TransferGroupOwnershipReducer),
   __reducerSchema("transfer_ownership", TransferOwnershipReducer),
   __reducerSchema("unban_member", UnbanMemberReducer),
   __reducerSchema("unblock_user", UnblockUserReducer),
   __reducerSchema("unpin_message", UnpinMessageReducer),
   __reducerSchema("update_channel", UpdateChannelReducer),
   __reducerSchema("update_dm_voice_state", UpdateDmVoiceStateReducer),
+  __reducerSchema("update_group_voice_state", UpdateGroupVoiceStateReducer),
   __reducerSchema("update_profile", UpdateProfileReducer),
   __reducerSchema("update_voice_state", UpdateVoiceStateReducer),
   __reducerSchema("use_invite", UseInviteReducer),
@@ -543,9 +633,11 @@ const proceduresSchema = __procedures(
   __procedureSchema("load_older_channel_messages_page", LoadOlderChannelMessagesPageProcedure.params, LoadOlderChannelMessagesPageProcedure.returnType),
   __procedureSchema("load_older_direct_messages", LoadOlderDirectMessagesProcedure.params, LoadOlderDirectMessagesProcedure.returnType),
   __procedureSchema("load_older_direct_messages_page", LoadOlderDirectMessagesPageProcedure.params, LoadOlderDirectMessagesPageProcedure.returnType),
+  __procedureSchema("load_older_group_messages_page", LoadOlderGroupMessagesPageProcedure.params, LoadOlderGroupMessagesPageProcedure.returnType),
   __procedureSchema("load_pinned_channel_messages", LoadPinnedChannelMessagesProcedure.params, LoadPinnedChannelMessagesProcedure.returnType),
   __procedureSchema("refresh_channel_messages", RefreshChannelMessagesProcedure.params, RefreshChannelMessagesProcedure.returnType),
   __procedureSchema("refresh_direct_messages", RefreshDirectMessagesProcedure.params, RefreshDirectMessagesProcedure.returnType),
+  __procedureSchema("refresh_group_messages", RefreshGroupMessagesProcedure.params, RefreshGroupMessagesProcedure.returnType),
   __procedureSchema("resolve_invite_server", ResolveInviteServerProcedure.params, ResolveInviteServerProcedure.returnType),
 );
 
@@ -567,6 +659,12 @@ type __SchemaWithTableAccessorAliases = Omit<typeof tablesSchema.schemaType, "ta
     readonly "archive_dm_server_invites": Omit<typeof tablesSchema.schemaType.tables["archiveDmServerInvites"], "accessorName"> & { readonly accessorName: "archive_dm_server_invites" };
     /** @deprecated Use `archiveFriends` instead. This alias will be removed in the next major version. */
     readonly "archive_friends": Omit<typeof tablesSchema.schemaType.tables["archiveFriends"], "accessorName"> & { readonly accessorName: "archive_friends" };
+    /** @deprecated Use `archiveGroupConversations` instead. This alias will be removed in the next major version. */
+    readonly "archive_group_conversations": Omit<typeof tablesSchema.schemaType.tables["archiveGroupConversations"], "accessorName"> & { readonly accessorName: "archive_group_conversations" };
+    /** @deprecated Use `archiveGroupMembers` instead. This alias will be removed in the next major version. */
+    readonly "archive_group_members": Omit<typeof tablesSchema.schemaType.tables["archiveGroupMembers"], "accessorName"> & { readonly accessorName: "archive_group_members" };
+    /** @deprecated Use `archiveGroupMessages` instead. This alias will be removed in the next major version. */
+    readonly "archive_group_messages": Omit<typeof tablesSchema.schemaType.tables["archiveGroupMessages"], "accessorName"> & { readonly accessorName: "archive_group_messages" };
     /** @deprecated Use `archiveInvites` instead. This alias will be removed in the next major version. */
     readonly "archive_invites": Omit<typeof tablesSchema.schemaType.tables["archiveInvites"], "accessorName"> & { readonly accessorName: "archive_invites" };
     /** @deprecated Use `archiveJoinRequests` instead. This alias will be removed in the next major version. */
@@ -603,6 +701,14 @@ type __SchemaWithTableAccessorAliases = Omit<typeof tablesSchema.schemaType, "ta
     readonly "my_dm_voice_participants": Omit<typeof tablesSchema.schemaType.tables["myDmVoiceParticipants"], "accessorName"> & { readonly accessorName: "my_dm_voice_participants" };
     /** @deprecated Use `myFriends` instead. This alias will be removed in the next major version. */
     readonly "my_friends": Omit<typeof tablesSchema.schemaType.tables["myFriends"], "accessorName"> & { readonly accessorName: "my_friends" };
+    /** @deprecated Use `myGroupMembers` instead. This alias will be removed in the next major version. */
+    readonly "my_group_members": Omit<typeof tablesSchema.schemaType.tables["myGroupMembers"], "accessorName"> & { readonly accessorName: "my_group_members" };
+    /** @deprecated Use `myGroupMessages` instead. This alias will be removed in the next major version. */
+    readonly "my_group_messages": Omit<typeof tablesSchema.schemaType.tables["myGroupMessages"], "accessorName"> & { readonly accessorName: "my_group_messages" };
+    /** @deprecated Use `myGroupVoiceParticipants` instead. This alias will be removed in the next major version. */
+    readonly "my_group_voice_participants": Omit<typeof tablesSchema.schemaType.tables["myGroupVoiceParticipants"], "accessorName"> & { readonly accessorName: "my_group_voice_participants" };
+    /** @deprecated Use `myGroups` instead. This alias will be removed in the next major version. */
+    readonly "my_groups": Omit<typeof tablesSchema.schemaType.tables["myGroups"], "accessorName"> & { readonly accessorName: "my_groups" };
     /** @deprecated Use `myInvites` instead. This alias will be removed in the next major version. */
     readonly "my_invites": Omit<typeof tablesSchema.schemaType.tables["myInvites"], "accessorName"> & { readonly accessorName: "my_invites" };
     /** @deprecated Use `myJoinRequests` instead. This alias will be removed in the next major version. */
@@ -651,6 +757,9 @@ const tableAccessorAliases = {
   "archive_direct_messages": "archiveDirectMessages",
   "archive_dm_server_invites": "archiveDmServerInvites",
   "archive_friends": "archiveFriends",
+  "archive_group_conversations": "archiveGroupConversations",
+  "archive_group_members": "archiveGroupMembers",
+  "archive_group_messages": "archiveGroupMessages",
   "archive_invites": "archiveInvites",
   "archive_join_requests": "archiveJoinRequests",
   "archive_messages": "archiveMessages",
@@ -669,6 +778,10 @@ const tableAccessorAliases = {
   "my_dm_server_invites": "myDmServerInvites",
   "my_dm_voice_participants": "myDmVoiceParticipants",
   "my_friends": "myFriends",
+  "my_group_members": "myGroupMembers",
+  "my_group_messages": "myGroupMessages",
+  "my_group_voice_participants": "myGroupVoiceParticipants",
+  "my_groups": "myGroups",
   "my_invites": "myInvites",
   "my_join_requests": "myJoinRequests",
   "my_pinned_messages": "myPinnedMessages",
@@ -716,6 +829,12 @@ export type DbView = __DbViewBase & {
   readonly "archive_dm_server_invites": __DbViewBase["archiveDmServerInvites"];
   /** @deprecated Use `archiveFriends` instead. This alias will be removed in the next major version. */
   readonly "archive_friends": __DbViewBase["archiveFriends"];
+  /** @deprecated Use `archiveGroupConversations` instead. This alias will be removed in the next major version. */
+  readonly "archive_group_conversations": __DbViewBase["archiveGroupConversations"];
+  /** @deprecated Use `archiveGroupMembers` instead. This alias will be removed in the next major version. */
+  readonly "archive_group_members": __DbViewBase["archiveGroupMembers"];
+  /** @deprecated Use `archiveGroupMessages` instead. This alias will be removed in the next major version. */
+  readonly "archive_group_messages": __DbViewBase["archiveGroupMessages"];
   /** @deprecated Use `archiveInvites` instead. This alias will be removed in the next major version. */
   readonly "archive_invites": __DbViewBase["archiveInvites"];
   /** @deprecated Use `archiveJoinRequests` instead. This alias will be removed in the next major version. */
@@ -752,6 +871,14 @@ export type DbView = __DbViewBase & {
   readonly "my_dm_voice_participants": __DbViewBase["myDmVoiceParticipants"];
   /** @deprecated Use `myFriends` instead. This alias will be removed in the next major version. */
   readonly "my_friends": __DbViewBase["myFriends"];
+  /** @deprecated Use `myGroupMembers` instead. This alias will be removed in the next major version. */
+  readonly "my_group_members": __DbViewBase["myGroupMembers"];
+  /** @deprecated Use `myGroupMessages` instead. This alias will be removed in the next major version. */
+  readonly "my_group_messages": __DbViewBase["myGroupMessages"];
+  /** @deprecated Use `myGroupVoiceParticipants` instead. This alias will be removed in the next major version. */
+  readonly "my_group_voice_participants": __DbViewBase["myGroupVoiceParticipants"];
+  /** @deprecated Use `myGroups` instead. This alias will be removed in the next major version. */
+  readonly "my_groups": __DbViewBase["myGroups"];
   /** @deprecated Use `myInvites` instead. This alias will be removed in the next major version. */
   readonly "my_invites": __DbViewBase["myInvites"];
   /** @deprecated Use `myJoinRequests` instead. This alias will be removed in the next major version. */
@@ -794,6 +921,12 @@ export type Tables = __TablesBase & {
   readonly "archive_dm_server_invites": __TablesBase["archiveDmServerInvites"];
   /** @deprecated Use `archiveFriends` instead. This alias will be removed in the next major version. */
   readonly "archive_friends": __TablesBase["archiveFriends"];
+  /** @deprecated Use `archiveGroupConversations` instead. This alias will be removed in the next major version. */
+  readonly "archive_group_conversations": __TablesBase["archiveGroupConversations"];
+  /** @deprecated Use `archiveGroupMembers` instead. This alias will be removed in the next major version. */
+  readonly "archive_group_members": __TablesBase["archiveGroupMembers"];
+  /** @deprecated Use `archiveGroupMessages` instead. This alias will be removed in the next major version. */
+  readonly "archive_group_messages": __TablesBase["archiveGroupMessages"];
   /** @deprecated Use `archiveInvites` instead. This alias will be removed in the next major version. */
   readonly "archive_invites": __TablesBase["archiveInvites"];
   /** @deprecated Use `archiveJoinRequests` instead. This alias will be removed in the next major version. */
@@ -830,6 +963,14 @@ export type Tables = __TablesBase & {
   readonly "my_dm_voice_participants": __TablesBase["myDmVoiceParticipants"];
   /** @deprecated Use `myFriends` instead. This alias will be removed in the next major version. */
   readonly "my_friends": __TablesBase["myFriends"];
+  /** @deprecated Use `myGroupMembers` instead. This alias will be removed in the next major version. */
+  readonly "my_group_members": __TablesBase["myGroupMembers"];
+  /** @deprecated Use `myGroupMessages` instead. This alias will be removed in the next major version. */
+  readonly "my_group_messages": __TablesBase["myGroupMessages"];
+  /** @deprecated Use `myGroupVoiceParticipants` instead. This alias will be removed in the next major version. */
+  readonly "my_group_voice_participants": __TablesBase["myGroupVoiceParticipants"];
+  /** @deprecated Use `myGroups` instead. This alias will be removed in the next major version. */
+  readonly "my_groups": __TablesBase["myGroups"];
   /** @deprecated Use `myInvites` instead. This alias will be removed in the next major version. */
   readonly "my_invites": __TablesBase["myInvites"];
   /** @deprecated Use `myJoinRequests` instead. This alias will be removed in the next major version. */

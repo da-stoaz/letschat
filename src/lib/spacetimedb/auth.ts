@@ -1,5 +1,5 @@
 import { CompatibilityError } from '../compatibility'
-import { connect, disconnect, setStoredToken, clearStoredToken, spacetimedbClient } from './connection'
+import { connect, type ConnectOptions, disconnect, setStoredToken, clearStoredToken, spacetimedbClient } from './connection'
 import { reducers } from './reducers'
 import { syncUsers } from './sync'
 import { sameIdentity, normalizeUsername, toIdentityString } from './mappers'
@@ -10,8 +10,8 @@ import { clearSignedDownloadUrlCache } from '../uploads'
 import { clearBadgeCount } from '../notifications'
 import type { DbConnection } from '../../generated'
 
-export async function initializeSpacetime(): Promise<void> {
-  await connect()
+export async function initializeSpacetime(options?: ConnectOptions): Promise<void> {
+  await connect(options)
 }
 
 export async function signOut(): Promise<void> {

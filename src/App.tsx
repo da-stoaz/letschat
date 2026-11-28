@@ -1,8 +1,9 @@
+import { useState } from 'react'
 import { connectionKey, useCompatibilityStore } from './lib/compatibility'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { AppLayout } from './layouts/AppLayout'
 import { AuthPage } from './pages/AuthPage'
-import { authReturnPath } from './features/auth/returnPath'
+import { authRedirectFor, authReturnPath } from './features/auth/returnPath'
 import { InvitePage } from './pages/InvitePage'
 import { SetupPage } from './pages/SetupPage'
 import { NavigationPage } from './pages/NavigationPage'
@@ -11,6 +12,7 @@ import { AppIndexPage } from './pages/AppIndexPage'
 import { ServerChannelPage } from './pages/ServerChannelPage'
 import { ServerManagePage } from './pages/ServerManagePage'
 import { CallPage } from './pages/CallPage'
+import { GroupPage } from './pages/GroupPage'
 import { DMPage } from './pages/DMPage'
 import { SettingsPage } from './pages/SettingsPage'
 import { DiscoverPage } from './pages/DiscoverPage'
@@ -26,6 +28,7 @@ import { usePresenceLifecycle } from './hooks/usePresenceLifecycle'
 import { useVoiceLifecycle } from './hooks/useVoiceLifecycle'
 import { initializeSpacetime, REAUTHENTICATION_REQUIRED_MESSAGE } from './lib/spacetimedb'
 import { SplashScreen } from './components/SplashScreen'
+import { getStoredToken } from './lib/spacetimedb/connection'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { LoaderCircleIcon, TriangleAlertIcon } from 'lucide-react'
@@ -39,6 +42,7 @@ function App() {
   const user = useSelfStore((s) => s.user)
   const connectionStatus = useConnectionStore((s) => s.status)
   const connectionError = useConnectionStore((s) => s.errorMessage)
+  const synced = useConnectionStore((s) => s.synced)
   const clearServerConfig = useServerConfigStore((s) => s.clearConfig)
   const config = useServerConfigStore((s) => s.config)
   const isConfigured = config !== null
@@ -50,6 +54,12 @@ function App() {
   const onSetupRoute = location.pathname.startsWith('/setup')
   const onJoinRoute = location.pathname.startsWith('/join')
   const authenticationRequired = connectionError === REAUTHENTICATION_REQUIRED_MESSAGE
+  // A reload with a saved session restores it instead of signing in again.
+  // Until that settles, nobody is signed in yet, and the routes below would
+  // show the sign-in form for the length of the connect. Adjusted during
+  // render: the restore ends with a user, an initial sync, or an error.
+  const [restoringSession, setRestoringSession] = useState(() => getStoredToken() !== undefined)
+  if (restoringSession && (user || synced || connectionStatus === 'error')) setRestoringSession(false)
 
   if (!hasHydrated) {
     return <SplashScreen />
@@ -70,6 +80,8 @@ function App() {
   if (!isHostedWeb && !isConfigured && !onSetupRoute && !onJoinRoute) {
     return <Navigate to="/setup" replace />
   }
+
+  if (restoringSession && !onSetupRoute && !onJoinRoute) return <SplashScreen />
 
   if (connectionStatus === 'connecting' && !user && !onAuthRoute && !onSetupRoute) {
     return (
@@ -132,13 +144,15 @@ function App() {
       <Route path="/auth" element={user ? <Navigate to={authReturnPath(location.search)} replace /> : <AuthPage />} />
       <Route path="/invite/:token" element={<InvitePage />} />
 
-      <Route path="/app" element={user ? <AppLayout /> : <Navigate to="/auth" replace />}>
+      {/* Keep the deep link: a reload reaches here before the session restores. */}
+      <Route path="/app" element={user ? <AppLayout /> : <Navigate to={authRedirectFor(location.pathname)} replace />}>
         <Route index element={<AppIndexPage />} />
         <Route path="spaces" element={<NavigationPage />} />
         <Route path="messages" element={<NavigationPage />} />
         <Route path="call" element={<CallPage />} />
         <Route path=":serverId/channels" element={<NavigationPage />} />
         <Route path="dm/:identity" element={<DMPage />} />
+        <Route path="group/:groupId" element={<GroupPage />} />
         <Route path="settings" element={<SettingsPage />} />
         <Route path="discover" element={<DiscoverPage />} />
         <Route path=":serverId/manage" element={<ServerManagePage />} />

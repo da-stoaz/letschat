@@ -14,6 +14,10 @@ import type {
   DmVoiceParticipant,
   Friend,
   FriendStatus,
+  GroupConversation,
+  GroupMember,
+  GroupMessage,
+  GroupVoiceParticipant,
   Identity,
   Invite,
   JoinRequest,
@@ -272,6 +276,47 @@ export function mapDmVoiceParticipant(row: DbRow): DmVoiceParticipant {
     userIdentity: toIdentityString(row.userIdentity),
     userA: toIdentityString(row.userA),
     userB: toIdentityString(row.userB),
+    joinedAt: toIsoString(row.joinedAt),
+    muted: Boolean(row.muted),
+    deafened: Boolean(row.deafened),
+    sharingScreen: Boolean(row.sharingScreen),
+    sharingCamera: Boolean(row.sharingCamera),
+  }
+}
+
+export function mapGroup(row: DbRow): GroupConversation {
+  return {
+    id: toU64Number(row.id),
+    name: rowNullableString(row, 'name'),
+    ownerIdentity: toIdentityString(row.ownerIdentity),
+    createdAt: toIsoString(row.createdAt),
+  }
+}
+
+export function mapGroupMember(row: DbRow): GroupMember {
+  return {
+    groupId: toU64Number(row.groupId),
+    userIdentity: toIdentityString(row.userIdentity),
+    addedBy: toIdentityString(row.addedBy),
+    joinedAt: toIsoString(row.joinedAt),
+  }
+}
+
+export function mapGroupMessage(row: DbRow): GroupMessage {
+  return {
+    id: toU64Number(row.id),
+    groupId: toU64Number(row.groupId),
+    senderIdentity: toIdentityString(row.senderIdentity),
+    content: rowString(row, 'content'),
+    sentAt: toIsoString(row.sentAt),
+    editedAt: row.editedAt ? toIsoString(row.editedAt) : null,
+  }
+}
+
+export function mapGroupVoiceParticipant(row: DbRow): GroupVoiceParticipant {
+  return {
+    groupId: toU64Number(row.groupId),
+    userIdentity: toIdentityString(row.userIdentity),
     joinedAt: toIsoString(row.joinedAt),
     muted: Boolean(row.muted),
     deafened: Boolean(row.deafened),

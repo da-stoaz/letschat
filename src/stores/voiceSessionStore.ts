@@ -5,6 +5,8 @@ import type { u64 } from '../types/domain'
 interface VoiceSessionState {
   room: Room | null
   joinedChannelId: u64 | null
+  /** A group DM call; shares this session with voice channels (one call at a time). */
+  joinedGroupId: u64 | null
   joining: boolean
   error: string | null
   setRoom: (room: Room | null) => void
@@ -17,6 +19,7 @@ interface VoiceSessionState {
 export const useVoiceSessionStore = create<VoiceSessionState>((set) => ({
   room: null,
   joinedChannelId: null,
+  joinedGroupId: null,
   joining: false,
   error: null,
   setRoom: (room) => set((state) => (state.room === room ? state : { room })),
@@ -24,5 +27,5 @@ export const useVoiceSessionStore = create<VoiceSessionState>((set) => ({
     set((state) => (state.joinedChannelId === joinedChannelId ? state : { joinedChannelId })),
   setJoining: (joining) => set((state) => (state.joining === joining ? state : { joining })),
   setError: (error) => set((state) => (state.error === error ? state : { error })),
-  reset: () => set({ room: null, joinedChannelId: null, joining: false, error: null }),
+  reset: () => set({ room: null, joinedChannelId: null, joinedGroupId: null, joining: false, error: null }),
 }))

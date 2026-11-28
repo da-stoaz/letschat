@@ -4,6 +4,7 @@ use crate::helpers::{
     assert_or_err, find_channel, find_friend_row, normalize_identity_string, ordered_pair,
     require_account, require_channel_access,
 };
+use crate::reducers::groups::{group_scope_key, is_group_member};
 use crate::schema::*;
 
 fn upsert_read_state(ctx: &ReducerContext, scope_key: String) {
@@ -55,5 +56,13 @@ pub fn mark_dm_read(ctx: &ReducerContext, other_identity: Identity) -> Result<()
     )?;
 
     upsert_read_state(ctx, dm_scope_key(ctx.sender(), other_identity));
+    Ok(())
+}
+
+#[spacetimedb::reducer]
+pub fn mark_group_read(ctx: &ReducerContext, group_id: u64) -> Result<(), String> {
+    require_account(ctx)?;
+    assert_or_err(is_group_member(ctx, group_id, ctx.sender()), "not a group member")?;
+    upsert_read_state(ctx, group_scope_key(group_id));
     Ok(())
 }

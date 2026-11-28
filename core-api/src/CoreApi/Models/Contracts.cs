@@ -149,7 +149,8 @@ public sealed record UploadScope(
     string Kind,
     ulong? ChannelId = null,
     string? Partner = null,
-    ulong? ServerId = null);
+    ulong? ServerId = null,
+    ulong? GroupId = null);
 
 public sealed record UploadRequestResponse(
     string UploadId, string? UploadUrl, int ExpiresIn,

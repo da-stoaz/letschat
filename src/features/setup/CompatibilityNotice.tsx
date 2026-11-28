@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom'
-import { acknowledgeCompatibility, isServerAdmitted, useCompatibilityStore } from '../../lib/compatibility'
+import { acknowledgeCompatibility, connectionKey, isServerAdmitted, useCompatibilityStore } from '../../lib/compatibility'
 import { CLIENT_VERSION, SUPPORTED_CLIENT_PROTOCOLS } from '../../lib/clientCompatibility'
 import { cancelServerSelection, selectServer } from '../../lib/selectServer'
 import { safeWebUrl } from '../../lib/discovery'
@@ -11,10 +11,16 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 export function CompatibilityNotice() {
   const notice = useCompatibilityStore(s => s.notice)
   const pendingHost = useServerConfigStore(s => s.pendingHost)
+  const activeKey = useServerConfigStore(s => s.config ? connectionKey(s.config) : null)
   const navigate = useNavigate()
   if (!notice || pendingHost || notice.status === 'trust') return null
   const hosted = isHostedWebBuild()
   const checking = notice.status === 'checking'
+  // Only a server the user is choosing gets a "checking" dialog. Re-checking the
+  // current one (every start, connect and sign-in) happens behind the splash or
+  // the running app; announcing each one flashed a modal several times per load.
+  // A hosted web client only ever has its own server.
+  if (checking && (hosted || activeKey === connectionKey(notice.config))) return null
   const title = checking ? 'Checking server compatibility'
     : notice.status === 'incompatible' ? 'This app cannot connect to this server'
     : notice.status === 'unknown' ? 'Compatibility could not be verified' : 'Couldn’t reach this server'

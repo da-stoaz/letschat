@@ -112,11 +112,12 @@ export function passwordLengthError(password: string): string | null {
 /**
  * Where the upload is going. core-api bakes it into the storage key, and that
  * key is what decides who may later fetch the object — channel members, the two
- * DM parties, anyone (avatar), whoever can see the space (icon).
+ * DM parties, current group members, anyone (avatar), whoever can see the space (icon).
  */
 export type UploadScope =
   | { kind: 'channel'; channelId: number }
   | { kind: 'dm'; partner: string }
+  | { kind: 'group'; groupId: number }
   | { kind: 'avatar' }
   | { kind: 'icon'; serverId: number }
 

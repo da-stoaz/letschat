@@ -184,3 +184,38 @@ export interface ReadState {
   lastReadAt: string
   updatedAt: string
 }
+
+/** A group DM of 3–10 people (see `.claude/plans/group-dms.md`). */
+export interface GroupConversation {
+  id: u64
+  /** `null` = show the member names instead. */
+  name: string | null
+  ownerIdentity: Identity
+  createdAt: string
+}
+
+export interface GroupMember {
+  groupId: u64
+  userIdentity: Identity
+  addedBy: Identity
+  joinedAt: string
+}
+
+export interface GroupMessage {
+  id: u64
+  groupId: u64
+  senderIdentity: Identity
+  content: string
+  sentAt: string
+  editedAt: string | null
+}
+
+export interface GroupVoiceParticipant {
+  groupId: u64
+  userIdentity: Identity
+  joinedAt: string
+  muted: boolean
+  deafened: boolean
+  sharingScreen: boolean
+  sharingCamera: boolean
+}

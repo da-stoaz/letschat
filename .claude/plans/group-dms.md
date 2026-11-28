@@ -1,7 +1,12 @@
 # Plan: Group DMs
 
-> **Status (2026-11-24): proposed, not implemented.** Scheduled ahead of
-> [`3-e2ee.md`](3-e2ee.md), whose conversation model includes `group:<id>`.
+> **Status (2026-11-28): shipped in v1.10.0.** Phases 1–5 done (module, archive,
+> client text UI, attachments, calls, release). Group calls run in the voice session
+> alongside channel calls and post a `call_started` message instead of ringing.
+> Deviations: no composite `(group_id, …)` indexes (single-column ones suffice);
+> one cursor procedure `load_older_group_messages_page`; the client subscribes to
+> group views in a separate optional subscription for older modules.
+> Scheduled ahead of [`3-e2ee.md`](3-e2ee.md), whose conversation model includes `group:<id>`.
 
 ## Decisions (Discord-like defaults)
 

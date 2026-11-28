@@ -3,8 +3,8 @@ use spacetimedb::{Identity, ReducerContext, Table};
 use crate::helpers::{raise_id_counter, require_account, require_system_admin};
 use crate::schema::*;
 use crate::storage_refs::{
-    avatar_owner_key, direct_message_owner_key, fence_archive_restore, icon_owner_key,
-    message_owner_key, restore_message_references, restore_single_reference,
+    avatar_owner_key, direct_message_owner_key, fence_archive_restore, group_message_owner_key,
+    icon_owner_key, message_owner_key, restore_message_references, restore_single_reference,
 };
 
 /// Singleton primary key for the `ArchiveService` row.
@@ -240,6 +240,29 @@ archive_restore!(archive_restore_friend, Friend, friend, pair_key, byref);
 archive_restore!(archive_restore_block, Block, block, block_key, byref);
 archive_restore!(archive_restore_read_state, ReadState, read_state, read_key, byref);
 archive_restore!(archive_restore_pinned_message, PinnedMessage, pinned_message, pin_id, autoinc);
+archive_restore!(archive_restore_group_conversation, GroupConversation, group_conversation, id, autoinc);
+archive_restore!(archive_restore_group_member, GroupMember, group_member, member_key, byref);
+
+/// Batch-restore `group_message` rows verbatim, with their storage references.
+#[spacetimedb::reducer]
+pub fn archive_restore_group_message(ctx: &ReducerContext, rows: Vec<GroupMessage>) -> Result<(), String> {
+    if !is_archive_service(ctx, ctx.sender()) {
+        return Err("archive service identity only".into());
+    }
+    fence_archive_restore(ctx);
+    let mut max_id = 0;
+    for row in rows {
+        max_id = max_id.max(row.id);
+        restore_message_references(ctx, group_message_owner_key(row.id), &row.content);
+        if ctx.db.group_message().id().find(row.id).is_some() {
+            ctx.db.group_message().id().update(row);
+        } else {
+            ctx.db.group_message().insert(row);
+        }
+    }
+    raise_id_counter(ctx, "group_message", max_id);
+    Ok(())
+}
 
 /// Repair the id counters for an instance that was rebuilt from the archive
 /// *before* the counters existed (or whose counters were lost some other way):
@@ -279,6 +302,16 @@ pub fn archive_reseed_id_counters(ctx: &ReducerContext) -> Result<(), String> {
         ctx,
         "dm_server_invite",
         max_or_zero(&mut ctx.db.dm_server_invite().iter().map(|r| r.id)),
+    );
+    raise_id_counter(
+        ctx,
+        "group_conversation",
+        max_or_zero(&mut ctx.db.group_conversation().iter().map(|r| r.id)),
+    );
+    raise_id_counter(
+        ctx,
+        "group_message",
+        max_or_zero(&mut ctx.db.group_message().iter().map(|r| r.id)),
     );
     Ok(())
 }

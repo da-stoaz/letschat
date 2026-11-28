@@ -19,6 +19,12 @@ existing paging. Updated modules support bounded refresh without changing the
 original procedures or required subscription list. Both client and module must
 be updated for synchronization outside the recent-message window.
 
+Group DMs add the `my_group*` views. Clients subscribe to them in a separate,
+optional subscription after the required list; an older module rejects only that
+subscription (`no such table`), and the client hides the Groups UI. The required
+subscription list in `connection.ts` (the first `.subscribe([...])`, which
+`smoke.ts` parses) is unchanged.
+
 `VersionInfo.ClientProtocol` declares the server contract;
 `SUPPORTED_CLIENT_PROTOCOLS` declares client support. The protocol is compiled in,
 not an operator override. `FirstCompatibleClient` stays 1.6.2 for protocol 1.

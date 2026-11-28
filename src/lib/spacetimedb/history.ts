@@ -1,8 +1,9 @@
 import { Timestamp } from 'spacetimedb'
 import { callProcedure } from './connection'
-import { mapDirectMessage, mapMessage, toReducerIdentity, type DbRow } from './mappers'
+import { mapDirectMessage, mapGroupMessage, mapMessage, toReducerIdentity, type DbRow } from './mappers'
 import { useMessagesStore } from '../../stores/messagesStore'
 import { useDmStore } from '../../stores/dmStore'
+import { useGroupStore } from '../../stores/groupStore'
 import type { Identity, u64 } from '../../types/domain'
 import { messageTimestampMicros } from '../messageOrder'
 
@@ -22,6 +23,7 @@ const PAGE_SIZE = 100
 // design: a rejected call clears its key, so the next scroll retries.
 const channelRequests = new Map<u64, Promise<void>>()
 const dmRequests = new Map<Identity, Promise<void>>()
+const groupRequests = new Map<u64, Promise<void>>()
 let requestGeneration = 0
 
 /** A response from a previous connection must not restore cleared history. */
@@ -29,6 +31,7 @@ export function cancelHistoryRequests(): void {
   requestGeneration++
   channelRequests.clear()
   dmRequests.clear()
+  groupRequests.clear()
 }
 
 async function historyPage(procedure: string, scope: Record<string, unknown>, oldest: { id: number; sentAt: string }): Promise<DbRow[]> {
@@ -102,6 +105,36 @@ export async function loadOlderDirectMessages(partner: Identity): Promise<void> 
     }
   })()
   dmRequests.set(partner, pending)
+  return pending
+}
+
+/** The group equivalent of {@link loadOlderChannelMessages}. */
+export async function loadOlderGroupMessages(groupId: u64): Promise<void> {
+  const generation = requestGeneration
+  const existing = groupRequests.get(groupId)
+  if (existing) return existing
+
+  const store = useGroupStore.getState()
+  if (store.historyExhausted[groupId]) return
+  const oldest = (store.messagesByGroup[groupId] ?? [])[0]
+  if (!oldest) return
+
+  const pending = (async () => {
+    try {
+      const args = {
+        groupId: BigInt(groupId),
+        before: new Timestamp(messageTimestampMicros(oldest.sentAt)),
+        beforeId: BigInt(oldest.id),
+        limit: PAGE_SIZE,
+      }
+      const rows = await callProcedure<DbRow[]>('loadOlderGroupMessagesPage', args)
+      if (generation !== requestGeneration) return
+      useGroupStore.getState().prependOlderMessages(groupId, rows.map(mapGroupMessage), rows.length < PAGE_SIZE)
+    } finally {
+      if (generation === requestGeneration) groupRequests.delete(groupId)
+    }
+  })()
+  groupRequests.set(groupId, pending)
   return pending
 }
 

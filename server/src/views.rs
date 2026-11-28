@@ -6,10 +6,11 @@ use spacetimedb::{Identity, SpacetimeType, Timestamp, ViewContext};
 use crate::helpers::can_read_channel;
 use crate::schema::{
     Ban, Block, Channel, DirectMessage, DmServerInvite, DmVoiceParticipant, Friend, FriendStatus,
-    Invite, JoinRequest, Message, PinnedMessage, PresenceState, ReadState, Role, Server,
+    GroupConversation, GroupMember, GroupMessage, GroupVoiceParticipant, Invite, JoinRequest, Message, PinnedMessage, PresenceState, ReadState, Role, Server,
     ServerMember, StorageDeletionClaim, TypingState, User, VoiceParticipant, archive_service__view,
     ban__view, block__view, channel__view, direct_message__view, dm_server_invite__view,
-    dm_voice_participant__view, friend__view, invite__view, join_request__view, message__view,
+    dm_voice_participant__view, friend__view, group_conversation__view, group_member__view,
+    group_message__view, group_voice_participant__view, invite__view, join_request__view, message__view,
     pinned_message__view, presence_state__view, read_state__view, server__view,
     server_member__view, storage_cleanup_batch__view, storage_deletion_claim__view,
     storage_reference_state__view, typing_state__view, user__view, voice_participant__view,
@@ -63,6 +64,29 @@ fn moderated_server_ids(ctx: &ViewContext) -> HashSet<u64> {
         .filter(|member| member.role == Role::Owner || member.role == Role::Moderator)
         .map(|member| member.server_id)
         .collect()
+}
+
+/// Group ids the caller is a current member of.
+fn my_group_ids(ctx: &ViewContext) -> HashSet<u64> {
+    ctx.db
+        .group_member()
+        .user_identity()
+        .filter(ctx.sender())
+        .map(|member| member.group_id)
+        .collect()
+}
+
+/// Everyone in a group with the caller, the caller included.
+fn group_co_members(ctx: &ViewContext) -> HashSet<Identity> {
+    let mut identities = HashSet::new();
+    for group_id in my_group_ids(ctx) {
+        identities.extend(ctx.db.group_member().group_id().filter(group_id).map(|m| m.user_identity));
+    }
+    identities
+}
+
+fn parse_group_scope(scope_key: &str) -> Option<u64> {
+    scope_key.strip_prefix("group:")?.parse::<u64>().ok()
 }
 
 fn normalize_identity(value: &str) -> String {
@@ -133,6 +157,7 @@ pub fn my_presence_states(ctx: &ViewContext) -> Vec<PresenceState> {
     for friend in ctx.db.friend().user_b().filter(me) {
         allowed_identities.insert(friend.user_a);
     }
+    allowed_identities.extend(group_co_members(ctx));
 
     let mut rows = Vec::<PresenceState>::new();
     for identity in allowed_identities {
@@ -169,7 +194,8 @@ pub fn my_typing_states(ctx: &ViewContext) -> Vec<TypingState> {
         }
     }
 
-    let mut allowed_typers = HashSet::<Identity>::new();
+    let my_groups = my_group_ids(ctx);
+    let mut allowed_typers = group_co_members(ctx);
     allowed_typers.insert(me);
     for server_id in &joined_server_ids {
         for member in ctx.db.server_member().server_id().filter(*server_id) {
@@ -202,6 +228,13 @@ pub fn my_typing_states(ctx: &ViewContext) -> Vec<TypingState> {
                 continue;
             }
 
+            if let Some(group_id) = parse_group_scope(&row.scope_key) {
+                if my_groups.contains(&group_id) {
+                    rows.push(row);
+                }
+                continue;
+            }
+
             if row.user_identity == me {
                 rows.push(row);
                 continue;
@@ -225,12 +258,14 @@ pub fn my_typing_states(ctx: &ViewContext) -> Vec<TypingState> {
 #[spacetimedb::view(accessor = my_read_states, public)]
 pub fn my_read_states(ctx: &ViewContext) -> Vec<ReadState> {
     let visible_channels: HashSet<u64> = my_channels(ctx).iter().map(|channel| channel.id).collect();
+    let my_groups = my_group_ids(ctx);
     ctx.db
         .read_state()
         .by_user()
         .filter(ctx.sender())
         .filter(|row| {
             parse_channel_scope(&row.scope_key).is_none_or(|id| visible_channels.contains(&id))
+                && parse_group_scope(&row.scope_key).is_none_or(|id| my_groups.contains(&id))
         })
         .collect()
 }
@@ -455,6 +490,9 @@ pub fn my_visible_users(ctx: &ViewContext) -> Vec<User> {
         }
     }
 
+    // Members of the caller's groups.
+    allowed.extend(group_co_members(ctx));
+
     // DM space-invite counterparties.
     for invite in ctx.db.dm_server_invite().by_sender().filter(me) {
         allowed.insert(invite.recipient_identity);
@@ -481,6 +519,46 @@ pub fn my_bans(ctx: &ViewContext) -> Vec<Ban> {
         rows.extend(ctx.db.ban().server_id().filter(*server_id));
     }
     rows
+}
+
+// ─── Group DMs ───────────────────────────────────────────────────────────────
+
+/// Groups the caller is a current member of.
+#[spacetimedb::view(accessor = my_groups, public)]
+pub fn my_groups(ctx: &ViewContext) -> Vec<GroupConversation> {
+    my_group_ids(ctx)
+        .into_iter()
+        .filter_map(|id| ctx.db.group_conversation().id().find(id))
+        .collect()
+}
+
+/// Members of the caller's groups.
+#[spacetimedb::view(accessor = my_group_members, public)]
+pub fn my_group_members(ctx: &ViewContext) -> Vec<GroupMember> {
+    my_group_ids(ctx)
+        .into_iter()
+        .flat_map(|id| ctx.db.group_member().group_id().filter(id))
+        .collect()
+}
+
+/// The newest `RECENT_MESSAGE_WINDOW` messages of each of the caller's groups.
+#[spacetimedb::view(accessor = my_group_messages, public)]
+pub fn my_group_messages(ctx: &ViewContext) -> Vec<GroupMessage> {
+    let mut rows = Vec::<GroupMessage>::new();
+    for group_id in my_group_ids(ctx) {
+        let history: Vec<GroupMessage> = ctx.db.group_message().group_id().filter(group_id).collect();
+        rows.extend(newest(history, |message| (message.sent_at, message.id)));
+    }
+    rows
+}
+
+/// Call presence in the caller's groups.
+#[spacetimedb::view(accessor = my_group_voice_participants, public)]
+pub fn my_group_voice_participants(ctx: &ViewContext) -> Vec<GroupVoiceParticipant> {
+    my_group_ids(ctx)
+        .into_iter()
+        .flat_map(|id| ctx.db.group_voice_participant().group_id().filter(id))
+        .collect()
 }
 
 // ─── Archive replication views (storage-tiering, plan 2 phase 1) ───────────────
@@ -695,4 +773,28 @@ pub fn archive_pinned_messages(ctx: &ViewContext) -> Vec<PinnedMessage> {
         return Vec::new();
     }
     ctx.db.pinned_message().channel_id().filter(all::<u64>()).collect()
+}
+
+#[spacetimedb::view(accessor = archive_group_conversations, public)]
+pub fn archive_group_conversations(ctx: &ViewContext) -> Vec<GroupConversation> {
+    if !is_archive_service(ctx) {
+        return Vec::new();
+    }
+    ctx.db.group_conversation().created_at().filter(all::<Timestamp>()).collect()
+}
+
+#[spacetimedb::view(accessor = archive_group_members, public)]
+pub fn archive_group_members(ctx: &ViewContext) -> Vec<GroupMember> {
+    if !is_archive_service(ctx) {
+        return Vec::new();
+    }
+    ctx.db.group_member().group_id().filter(all::<u64>()).collect()
+}
+
+#[spacetimedb::view(accessor = archive_group_messages, public)]
+pub fn archive_group_messages(ctx: &ViewContext) -> Vec<GroupMessage> {
+    if !is_archive_service(ctx) {
+        return Vec::new();
+    }
+    ctx.db.group_message().group_id().filter(all::<u64>()).collect()
 }

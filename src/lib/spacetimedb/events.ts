@@ -3,6 +3,7 @@ import {
   mapFriend,
   mapDirectMessage,
   mapMessage,
+  mapGroupMessage,
   mapDmServerInvite,
   mapServerMember,
   normalizeIdentity,
@@ -12,6 +13,9 @@ import {
   syncFriends,
   syncDirectMessages,
   syncDmVoiceParticipants,
+  syncGroups,
+  syncGroupMessages,
+  syncGroupVoice,
   syncPresenceStates,
   syncTypingStates,
   syncReadStates,
@@ -35,7 +39,11 @@ import { useChannelsStore } from '../../stores/channelsStore'
 import { useUiStore } from '../../stores/uiStore'
 import { useUsersStore } from '../../stores/usersStore'
 import { useSelfStore } from '../../stores/selfStore'
-import type { DirectMessage, Identity, Message } from '../../types/domain'
+import { groupLabel, useGroupStore } from '../../stores/groupStore'
+import { isBlockedBy, useFriendsStore } from '../../stores/friendsStore'
+import { endCallForLostGroup } from '../livekit'
+import { formatDmPreview } from '../../features/dm/systemMessages'
+import type { DirectMessage, GroupMessage, Identity, Message } from '../../types/domain'
 
 // ─── Lookup helpers ───────────────────────────────────────────────────────────
 
@@ -190,6 +198,29 @@ export function handleIncomingDirectMessage(message: DirectMessage): void {
     content: message.content,
     dedupeKey: `${message.id}`,
     suppressIfFocusedAndActive: isActiveView,
+  })
+}
+
+export function handleIncomingGroupMessage(message: GroupMessage): void {
+  const me = useConnectionStore.getState().identity
+  if (!me || sameIdentity(message.senderIdentity, me)) return
+  const ui = useUiStore.getState()
+  if (ui.mutedUsers[normalizeIdentity(message.senderIdentity) as Identity]) return
+  if (isBlockedBy(useFriendsStore.getState().blocked, message.senderIdentity)) return
+  const groups = useGroupStore.getState()
+  const group = groups.groups.find((row) => row.id === message.groupId)
+  if (!group) return
+  const others = (groups.membersByGroup[group.id] ?? [])
+    .filter((member) => !sameIdentity(member.userIdentity, me))
+    .map((member) => findDisplayNameByIdentity(member.userIdentity))
+  // ponytail: reuses the channel-message notification (and its toggle); a
+  // dedicated group-message preference can follow if anyone asks.
+  void notify('channel_message', {
+    senderLabel: findDisplayNameByIdentity(message.senderIdentity),
+    content: formatDmPreview(message.content),
+    channelName: groupLabel(group, others),
+    dedupeKey: `group:${message.id}`,
+    suppressIfFocusedAndActive: groups.activeGroupId === group.id,
   })
 }
 
@@ -358,8 +389,10 @@ export function watchLiveTables(conn: DbConnection, isLive: () => boolean): void
     }
   })
   conn.db.my_friends.onDelete(friends)
-  conn.db.my_blocks.onInsert(friends)
-  conn.db.my_blocks.onDelete(friends)
+  // A block hides that person's group messages, so unread counts change too.
+  const blocks = stale('friends', () => syncFriends(conn), true)
+  conn.db.my_blocks.onInsert(blocks)
+  conn.db.my_blocks.onDelete(blocks)
 
   const dms = stale('directMessages', () => syncDirectMessages(conn), true)
   conn.db.my_direct_messages.onInsert((ctx, row) => {
@@ -373,6 +406,30 @@ export function watchLiveTables(conn: DbConnection, isLive: () => boolean): void
   conn.db.my_dm_voice_participants.onInsert(dmVoice)
   conn.db.my_dm_voice_participants.onUpdate(dmVoice)
   conn.db.my_dm_voice_participants.onDelete(dmVoice)
+
+  const groups = stale('groups', () => {
+    syncGroups(conn)
+    endCallForLostGroup()
+  })
+  conn.db.my_groups.onInsert(groups)
+  conn.db.my_groups.onUpdate(groups)
+  conn.db.my_groups.onDelete(groups)
+  conn.db.my_group_members.onInsert(groups)
+  conn.db.my_group_members.onUpdate(groups)
+  conn.db.my_group_members.onDelete(groups)
+
+  const groupMessages = stale('groupMessages', () => syncGroupMessages(conn), true)
+  conn.db.my_group_messages.onInsert((ctx, row) => {
+    groupMessages(ctx)
+    if (news(ctx)) handleIncomingGroupMessage(mapGroupMessage(row))
+  })
+  conn.db.my_group_messages.onUpdate(groupMessages)
+  conn.db.my_group_messages.onDelete(groupMessages)
+
+  const groupVoice = stale('groupVoice', () => syncGroupVoice(conn))
+  conn.db.my_group_voice_participants.onInsert(groupVoice)
+  conn.db.my_group_voice_participants.onUpdate(groupVoice)
+  conn.db.my_group_voice_participants.onDelete(groupVoice)
 
   // Presence heartbeats every 25s per visible user and typing fires per
   // keystroke, so these are the highest-frequency events in the app and the

@@ -6,6 +6,7 @@ import { useServerRole } from '../hooks/useServerRole'
 import { useChannelsStore } from '../stores/channelsStore'
 import { useConnectionStore } from '../stores/connectionStore'
 import { useDmStore } from '../stores/dmStore'
+import { useGroupStore } from '../stores/groupStore'
 import { useFriendsStore } from '../stores/friendsStore'
 import { useMembersStore } from '../stores/membersStore'
 import { useServersStore } from '../stores/serversStore'
@@ -22,7 +23,7 @@ import { formatDmPreview } from '../features/dm/systemMessages'
 import { useLiveKitRoom } from '../lib/livekit'
 import { reducers } from '../lib/spacetimedb'
 import { syncUnreadBadgeCount } from '../lib/notifications'
-import { ComposeDmDialog } from './app-layout/ComposeDmDialog'
+import { GroupPickerDialog } from '../features/groups/GroupPickerDialog'
 import { LayoutModals, type MemberActionModal } from './app-layout/LayoutModals'
 import { MemberPanel } from './app-layout/MemberPanel'
 import { ActiveCallCard } from './app-layout/ActiveCallCard'
@@ -188,6 +189,7 @@ export function AppLayout() {
   const membersByServer = useMembersStore((s) => s.membersByServer)
   const unreadByChannel = useUiStore((s) => s.unreadByChannel)
   const unreadByDmPartner = useUiStore((s) => s.unreadByDmPartner)
+  const unreadByGroup = useGroupStore((s) => s.unreadByGroup)
   const mutedChannels = useUiStore((s) => s.mutedChannels)
   const mutedUsers = useUiStore((s) => s.mutedUsers)
   const clearDmUnread = useUiStore((s) => s.clearDmUnread)
@@ -475,6 +477,7 @@ export function AppLayout() {
 
   const countUnreadInDm = () =>
     Object.values(unreadByDmPartner).reduce((total, value) => total + value, 0)
+    + Object.values(unreadByGroup).reduce((total, value) => total + value, 0)
 
   const hasVoiceActivityInServer = (serverId: number): boolean => {
     if (!selfIdentity) return false
@@ -599,6 +602,7 @@ export function AppLayout() {
       activeDmIdentity={activeDmIdentity}
       dmCallActiveByIdentity={dmCallActiveByIdentity}
       onOpenDmContact={(identity) => navigate(`/app/dm/${identity}`)}
+      onOpenCompose={() => setShowComposeDm(true)}
     />
   )
   const memberPanel = (
@@ -742,12 +746,7 @@ export function AppLayout() {
         onServerLeft={onServerLeft}
       />
 
-      <ComposeDmDialog
-        open={showComposeDm}
-        onOpenChange={setShowComposeDm}
-        friends={dmFriendsWithPresence}
-        onSelectFriend={(identity) => navigate(`/app/dm/${identity}`)}
-      />
+      <GroupPickerDialog open={showComposeDm} onOpenChange={setShowComposeDm} mode={{ kind: 'create' }} />
     </>
   )
 }

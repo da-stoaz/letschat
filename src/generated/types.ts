@@ -139,6 +139,46 @@ export const FriendStatus = __t.enum("FriendStatus", {
 });
 export type FriendStatus = __Infer<typeof FriendStatus>;
 
+export const GroupConversation = __t.object("GroupConversation", {
+  id: __t.u64(),
+  name: __t.option(__t.string()),
+  ownerIdentity: __t.identity(),
+  createdAt: __t.timestamp(),
+});
+export type GroupConversation = __Infer<typeof GroupConversation>;
+
+export const GroupMember = __t.object("GroupMember", {
+  memberKey: __t.string(),
+  groupId: __t.u64(),
+  userIdentity: __t.identity(),
+  addedBy: __t.identity(),
+  joinedAt: __t.timestamp(),
+});
+export type GroupMember = __Infer<typeof GroupMember>;
+
+export const GroupMessage = __t.object("GroupMessage", {
+  id: __t.u64(),
+  groupId: __t.u64(),
+  senderIdentity: __t.identity(),
+  content: __t.string(),
+  sentAt: __t.timestamp(),
+  editedAt: __t.option(__t.timestamp()),
+});
+export type GroupMessage = __Infer<typeof GroupMessage>;
+
+export const GroupVoiceParticipant = __t.object("GroupVoiceParticipant", {
+  voiceKey: __t.string(),
+  groupId: __t.u64(),
+  userIdentity: __t.identity(),
+  joinedAt: __t.timestamp(),
+  muted: __t.bool(),
+  deafened: __t.bool(),
+  sharingScreen: __t.bool(),
+  sharingCamera: __t.bool(),
+  connectionId: __t.option(__t.connectionId()),
+});
+export type GroupVoiceParticipant = __Infer<typeof GroupVoiceParticipant>;
+
 export const IdCounter = __t.object("IdCounter", {
   tableName: __t.string(),
   nextId: __t.u64(),

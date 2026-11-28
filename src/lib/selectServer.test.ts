@@ -26,6 +26,8 @@ it('commits compatible discovery before starting realtime', async () => {
   await selectServer(a)
   expect(useServerConfigStore.getState().config?.discoveryUrl).toBe(a.authServiceUrl)
   expect(transport.initializeSpacetime).toHaveBeenCalledOnce()
+  // The check that just ran is not repeated by the connect it starts.
+  expect(transport.initializeSpacetime).toHaveBeenCalledWith({ compatibilityChecked: true })
 })
 it('keeps the old host and both credentials when a proposed switch fails', async () => {
   useServerConfigStore.getState().setConfig(a)

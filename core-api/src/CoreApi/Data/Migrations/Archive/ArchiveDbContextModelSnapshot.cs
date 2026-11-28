@@ -17,7 +17,7 @@ namespace CoreApi.Data.Migrations.Archive
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.9")
+                .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -243,6 +243,96 @@ namespace CoreApi.Data.Migrations.Archive
                     b.HasKey("PairKey");
 
                     b.ToTable("archive_friend");
+                });
+
+            modelBuilder.Entity("CoreApi.Data.Archive.ArchiveGroupConversation", b =>
+                {
+                    b.Property<long>("Id")
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    b.Property<long>("CreatedAt")
+                        .HasColumnType("bigint")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Name")
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<string>("OwnerIdentity")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("owner_identity");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("archive_group_conversation");
+                });
+
+            modelBuilder.Entity("CoreApi.Data.Archive.ArchiveGroupMember", b =>
+                {
+                    b.Property<string>("MemberKey")
+                        .HasColumnType("text")
+                        .HasColumnName("member_key");
+
+                    b.Property<string>("AddedBy")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("added_by");
+
+                    b.Property<long>("GroupId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("group_id");
+
+                    b.Property<long>("JoinedAt")
+                        .HasColumnType("bigint")
+                        .HasColumnName("joined_at");
+
+                    b.Property<string>("UserIdentity")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("user_identity");
+
+                    b.HasKey("MemberKey");
+
+                    b.HasIndex("GroupId");
+
+                    b.ToTable("archive_group_member");
+                });
+
+            modelBuilder.Entity("CoreApi.Data.Archive.ArchiveGroupMessage", b =>
+                {
+                    b.Property<long>("Id")
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("content");
+
+                    b.Property<long?>("EditedAt")
+                        .HasColumnType("bigint")
+                        .HasColumnName("edited_at");
+
+                    b.Property<long>("GroupId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("group_id");
+
+                    b.Property<string>("SenderIdentity")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("sender_identity");
+
+                    b.Property<long>("SentAt")
+                        .HasColumnType("bigint")
+                        .HasColumnName("sent_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GroupId", "SentAt");
+
+                    b.ToTable("archive_group_message");
                 });
 
             modelBuilder.Entity("CoreApi.Data.Archive.ArchiveInvite", b =>

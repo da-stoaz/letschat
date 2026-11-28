@@ -3,6 +3,7 @@ import {
   createChannel,
   createServer,
   makeAdmin,
+  makeFriends,
   makeUser,
   none,
   ownerSql,
@@ -124,6 +125,25 @@ describe('archive rebuild — id allocation', () => {
     // test restored.
     expect(counterFor('message')).toBe(restoredId + 1)
     expect(await sendMessage(owner, channelId, 'post-repair')).toBe(restoredId + 1)
+  })
+
+  it('restores groups verbatim and keeps group inserts off restored ids', async () => {
+    const [bob, carol] = [await makeUser('gbob'), await makeUser('gcarol')]
+    await makeFriends(owner, bob)
+    await makeFriends(owner, carol)
+    await owner.call('create_group', [[bob.idArg, carol.idArg], none])
+    const groupId = Number((await owner.sql('SELECT id FROM my_groups')).rows[0].id)
+    await owner.call('send_group_message', [groupId, 'organic'])
+    const organicId = Number((await owner.sql('SELECT id FROM my_group_messages')).rows[0].id)
+
+    const row = [[organicId + 1, groupId, owner.idArg, 'restored group row', timestamp(Date.now() * 1000), none]]
+    await expect(owner.call('archive_restore_group_message', [row])).rejects.toThrow(/archive service/)
+    await worker.call('archive_restore_group_message', [row])
+    await owner.call('send_group_message', [groupId, 'after restore'])
+
+    const { rows } = await bob.sql('SELECT id, content FROM my_group_messages')
+    expect(rows.find((r) => Number(r.id) === organicId + 1)?.content).toBe('restored group row')
+    expect(Number(rows.find((r) => r.content === 'after restore')!.id)).toBeGreaterThan(organicId + 1)
   })
 
   it('leaves a never-rebuilt table on auto-inc', async () => {

@@ -1,4 +1,4 @@
-import { resetCallSessions } from '../livekit'
+import { endCallForLostGroup, resetCallSessions } from '../livekit'
 import { useComposerStore } from '../../stores/composerStore'
 import { readingPositions } from '../../features/chat/readingPosition'
 import type { DbConnection } from '../../generated'
@@ -21,6 +21,10 @@ import {
   mapPresenceState,
   mapTypingState,
   mapReadState,
+  mapGroup,
+  mapGroupMember,
+  mapGroupMessage,
+  mapGroupVoiceParticipant,
   normalizeIdentity,
   sameIdentity,
   dmReadScopeKey,
@@ -30,8 +34,9 @@ import { useConnectionStore } from '../../stores/connectionStore'
 import { useDiscoverStore } from '../../stores/discoverStore'
 import { useJoinRequestStore, type JoinRequestWithUser } from '../../stores/joinRequestStore'
 import { useDmStore } from '../../stores/dmStore'
+import { GROUP_STORE_INITIAL, useGroupStore } from '../../stores/groupStore'
 import { useDmVoiceStore } from '../../stores/dmVoiceStore'
-import { useFriendsStore } from '../../stores/friendsStore'
+import { isBlockedBy, useFriendsStore } from '../../stores/friendsStore'
 import { useMembersStore } from '../../stores/membersStore'
 import { useMessagesStore } from '../../stores/messagesStore'
 import { usePinsStore } from '../../stores/pinsStore'
@@ -46,7 +51,7 @@ import { useTypingStore } from '../../stores/typingStore'
 import { useInvitesStore } from '../../stores/invitesStore'
 import { useDmServerInvitesStore } from '../../stores/dmServerInvitesStore'
 import type { ServerMemberWithUser } from '../../stores/membersStore'
-import type { Channel, DirectMessage, Identity, JoinRequestStatus, User } from '../../types/domain'
+import type { Channel, DirectMessage, GroupMember, GroupMessage, GroupVoiceParticipant, Identity, JoinRequestStatus, User } from '../../types/domain'
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -129,6 +134,18 @@ export function recomputeUnreadStateFromReadCursors(): void {
     }
     unreadByDmPartner[normalizeIdentity(partnerIdentity) as Identity] = unread
   }
+
+  const unreadByGroup: Record<number, number> = {}
+  const blocked = useFriendsStore.getState().blocked
+  for (const [groupIdKey, thread] of Object.entries(useGroupStore.getState().messagesByGroup)) {
+    const lastReadAtMs = Date.parse(readRowsByScope[`group:${groupIdKey}`]?.lastReadAt ?? '') || 0
+    unreadByGroup[Number(groupIdKey)] = thread.filter((message) =>
+      normalizeIdentity(message.senderIdentity) !== normalizedSelf
+      && !isBlockedBy(blocked, message.senderIdentity)
+      && Date.parse(message.sentAt) > lastReadAtMs,
+    ).length
+  }
+  useGroupStore.getState().setUnread(unreadByGroup)
 
   useUiStore.setState((state) => {
     const sameChannel = JSON.stringify(state.unreadByChannel) === JSON.stringify(unreadByChannel)
@@ -406,6 +423,40 @@ export function syncDmVoiceParticipants(conn: DbConnection): void {
   }
 }
 
+function groupBy<T>(rows: T[], key: (row: T) => number): Record<number, T[]> {
+  const grouped: Record<number, T[]> = {}
+  for (const row of rows) (grouped[key(row)] ??= []).push(row)
+  return grouped
+}
+
+export function syncGroups(conn: DbConnection): void {
+  const groups = Array.from(conn.db.my_groups.iter()).map(mapGroup)
+  const members = groupBy<GroupMember>(Array.from(conn.db.my_group_members.iter()).map(mapGroupMember), (m) => m.groupId)
+  for (const rows of Object.values(members)) rows.sort((a, b) => a.joinedAt.localeCompare(b.joinedAt))
+  useGroupStore.getState().setGroups(groups, members)
+}
+
+export function syncGroupMessages(conn: DbConnection): void {
+  const rows = Array.from(conn.db.my_group_messages.iter()).map(mapGroupMessage)
+  useGroupStore.getState().setMessages(groupBy<GroupMessage>(rows, (m) => m.groupId))
+}
+
+export function syncGroupVoice(conn: DbConnection): void {
+  const rows = Array.from(conn.db.my_group_voice_participants.iter()).map(mapGroupVoiceParticipant)
+  useGroupStore.getState().setVoice(groupBy<GroupVoiceParticipant>(rows, (p) => p.groupId))
+}
+
+/** The optional group subscription applied; see `connection.ts`. */
+export function syncGroupState(conn: DbConnection): void {
+  syncGroups(conn)
+  syncGroupMessages(conn)
+  syncGroupVoice(conn)
+  // Last: views treat "supported" as "loaded" and must not see it before the rows.
+  useGroupStore.getState().setSupported(true)
+  endCallForLostGroup()
+  recomputeUnreadStateFromReadCursors()
+}
+
 export function syncPresenceStates(conn: DbConnection): void {
   const rows = Array.from(conn.db.my_presence_states.iter()).map(mapPresenceState)
   usePresenceStore.getState().setPresenceRows(rows)
@@ -474,6 +525,10 @@ export function syncAll(conn: DbConnection): void {
   syncFriends(conn)
   syncDirectMessages(conn)
   syncDmVoiceParticipants(conn)
+  // Group tables are deliberately absent: they belong to the separate group
+  // subscription (`syncGroupState`). On a reconnect this runs before that one
+  // applies, and syncing here would empty every group for a moment and send an
+  // open group view away.
   syncPresenceStates(conn)
   syncTypingStates(conn)
   syncReadStates(conn)
@@ -504,6 +559,7 @@ export function resetClientState(): void {
   useFriendsStore.setState({ friends: [], blocked: [] })
   useDmStore.setState({ conversations: {}, olderByConversation: {}, historyExhausted: {} })
   useDmVoiceStore.setState({ participantsByRoom: {} })
+  useGroupStore.setState(GROUP_STORE_INITIAL)
   useReadStore.getState().reset()
   useTypingStore.getState().reset()
   useInvitesStore.setState({ invitesByServer: {} })

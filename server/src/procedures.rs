@@ -273,3 +273,53 @@ pub fn load_older_direct_messages_page(
         older_than(thread, (before, before_id), |message| (message.sent_at, message.id), take)
     })
 }
+
+/// Group history uses the same membership gate as `my_group_messages`.
+fn is_group_member(tx: &TxContext, group_id: u64, caller: Identity) -> bool {
+    tx.db
+        .group_member()
+        .member_key()
+        .find(crate::reducers::groups::group_member_key(group_id, caller))
+        .is_some()
+}
+
+/// Revalidate cached group history; see `refresh_channel_messages`.
+#[spacetimedb::procedure]
+pub fn refresh_group_messages(
+    ctx: &mut ProcedureContext,
+    group_id: u64,
+    message_ids: Vec<u64>,
+) -> Vec<GroupMessage> {
+    let caller = ctx.sender();
+    ctx.with_tx(|tx| {
+        if require_readable_account(tx, caller).is_err() || !is_group_member(tx, group_id, caller) {
+            return Vec::new();
+        }
+        message_ids.iter().copied().take(MAX_PAGE)
+            .filter_map(|id| tx.db.group_message().id().find(id))
+            .filter(|message| message.group_id == group_id)
+            .collect()
+    })
+}
+
+/// One page of group history older than the (timestamp, id) cursor, oldest
+/// first. Empty for non-members, as for channels.
+#[spacetimedb::procedure]
+pub fn load_older_group_messages_page(
+    ctx: &mut ProcedureContext,
+    group_id: u64,
+    before: Timestamp,
+    before_id: u64,
+    limit: u32,
+) -> Vec<GroupMessage> {
+    let caller = ctx.sender();
+    let take = page_size(limit);
+    ctx.with_tx(|tx| {
+        if require_readable_account(tx, caller).is_err() || !is_group_member(tx, group_id, caller) {
+            log::warn!("load_older_group_messages denied for {caller}");
+            return Vec::new();
+        }
+        let history: Vec<GroupMessage> = tx.db.group_message().group_id().filter(group_id).collect();
+        older_than(history, (before, before_id), |message| (message.sent_at, message.id), take)
+    })
+}

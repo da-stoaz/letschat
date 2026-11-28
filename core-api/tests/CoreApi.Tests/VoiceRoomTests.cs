@@ -40,6 +40,17 @@ public sealed class VoiceRoomTests
     }
 
     [Theory]
+    [InlineData("group:9", 9UL)]
+    [InlineData(" group:12 ", 12UL)]
+    public void TryParse_AcceptsGroupRooms(string room, ulong expected)
+    {
+        Assert.True(VoiceRoom.TryParse(room, out var parsed));
+        Assert.True(parsed.IsGroup);
+        Assert.False(parsed.IsDm);
+        Assert.Equal(expected, parsed.ChannelId);
+    }
+
+    [Theory]
     [InlineData(null)]
     [InlineData("")]
     [InlineData("   ")]
@@ -50,6 +61,10 @@ public sealed class VoiceRoomTests
     [InlineData("dm:xyz:abc")]              // non-hex identity
     [InlineData("dm:abc:de'f")]             // quote would break out of the SQL literal
     [InlineData("dm::abc")]                 // empty identity
+    [InlineData("group:")]
+    [InlineData("group:-1")]
+    [InlineData("group:1 OR 1=1")]
+    [InlineData("group:+1")]
     public void TryParse_RejectsMalformedRooms(string? room)
     {
         Assert.False(VoiceRoom.TryParse(room, out _));

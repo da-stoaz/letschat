@@ -18,7 +18,7 @@ public sealed class VersionInfo
 
     // Raised by every release that changes a production Compose file. CI keeps
     // LETSCHAT_COMPOSE_REVISION in docker-compose.prod.base.yml equal to it.
-    public const int ComposeRevision = 1;
+    public const int ComposeRevision = 2;
 
     /// <summary>
     /// Set when the deployment's Compose files are not the ones released with this

@@ -36,7 +36,7 @@ export async function selectServer(config: ServerConfig, options: { confirmUnkno
   }
   useServerConfigStore.getState().setConfig(fresh)
   commitCompatibility(fresh)
-  await initializeSpacetime()
+  await initializeSpacetime({ compatibilityChecked: true })
 }
 
 export function cancelServerSelection(): void {

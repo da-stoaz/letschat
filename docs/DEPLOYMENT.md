@@ -762,9 +762,11 @@ LiveKit scheme by track:
 > (primary) and `44381/tcp` (fallback for UDP-blocked clients) — must be
 > **port-forwarded on the router to the host's LAN IP**; this is a manual step
 > the tunnel does not perform.
-> `use_external_ip: true` STUN-detects the public IP at container start, so a
-> dynamic public IP only needs a LiveKit restart to pick up a change; signalling
-> is unaffected (Caddy/tunnel-fronted). **CGNAT** (where `curl -4 ifconfig.me`
+> `use_external_ip: true` STUN-detects the public IP at container start only.
+> A dynamic public IP is still fine: LiveKit's healthcheck looks the IP up once
+> a minute and restarts LiveKit when it changed, so calls recover within about a
+> minute of an ISP reconnect (`docker logs letschat-livekit | grep "public IP
+> changed"`). Signalling is unaffected (Caddy/tunnel-fronted). **CGNAT** (where `curl -4 ifconfig.me`
 > ≠ the router's WAN IP) makes direct media impossible — those deployments need
 > a TURN relay on a public-IP VPS (or Cloudflare Realtime).
 

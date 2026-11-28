@@ -184,6 +184,36 @@ public sealed class ArchivePinnedMessage
     [Column("pinned_at")] public long PinnedAt { get; set; }
 }
 
+[Table("archive_group_conversation")]
+public sealed class ArchiveGroupConversation
+{
+    [Key, Column("id")] public long Id { get; set; }
+    [Column("name")] public string? Name { get; set; }
+    [Column("owner_identity")] public string OwnerIdentity { get; set; } = "";
+    [Column("created_at")] public long CreatedAt { get; set; }
+}
+
+[Table("archive_group_member")]
+public sealed class ArchiveGroupMember
+{
+    [Key, Column("member_key")] public string MemberKey { get; set; } = "";
+    [Column("group_id")] public long GroupId { get; set; }
+    [Column("user_identity")] public string UserIdentity { get; set; } = "";
+    [Column("added_by")] public string AddedBy { get; set; } = "";
+    [Column("joined_at")] public long JoinedAt { get; set; }
+}
+
+[Table("archive_group_message")]
+public sealed class ArchiveGroupMessage
+{
+    [Key, Column("id")] public long Id { get; set; }
+    [Column("group_id")] public long GroupId { get; set; }
+    [Column("sender_identity")] public string SenderIdentity { get; set; } = "";
+    [Column("content")] public string Content { get; set; } = "";
+    [Column("sent_at")] public long SentAt { get; set; }
+    [Column("edited_at")] public long? EditedAt { get; set; }
+}
+
 /// <summary>
 /// Per-table sync watermarks written by the worker. SpacetimeDB exposes no
 /// resumable change-log position, so this is observability state, not a cursor.

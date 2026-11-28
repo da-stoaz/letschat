@@ -8,6 +8,7 @@ import { useConnectionStore } from '../../../stores/connectionStore'
 import { useDmVoiceSessionStore } from '../../../stores/dmVoiceSessionStore'
 import { useVoiceSessionStore } from '../../../stores/voiceSessionStore'
 import { useVoiceStore } from '../../../stores/voiceStore'
+import { useGroupStore } from '../../../stores/groupStore'
 import { VolumeSlider } from './CallVolumeMixer'
 
 const key = (identity: string) => identity.trim().toLowerCase()
@@ -17,10 +18,13 @@ function useInMyCall(identity: string) {
   const self = useConnectionStore(s => s.identity)
   const channelId = useVoiceSessionStore(s => s.joinedChannelId)
   const partner = useDmVoiceSessionStore(s => s.joinedPartnerIdentity)
+  const groupId = useVoiceSessionStore(s => s.joinedGroupId)
+  const inGroup = useGroupStore(s => groupId !== null
+    && (s.voiceByGroup[groupId] ?? []).some(p => key(p.userIdentity) === key(identity)))
   const inChannel = useVoiceStore(s => channelId !== null
     && (s.participantsByChannel[channelId] ?? []).some(p => key(p.userIdentity) === key(identity)))
   if (self && key(self) === key(identity)) return false
-  return inChannel || (partner !== null && key(partner) === key(identity))
+  return inChannel || inGroup || (partner !== null && key(partner) === key(identity))
 }
 
 function VolumeControls({ identity, name }: { identity: string; name: string }) {

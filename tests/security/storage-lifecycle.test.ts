@@ -14,6 +14,7 @@ import {
   some,
   timestamp,
   type TestUser,
+  MODULE_BIN,
 } from './harness'
 
 const SENTINEL = '__letschat_cleanup_authorized__'
@@ -248,9 +249,7 @@ describe('fresh database storage fence', () => {
       'spacetime',
       [
         'publish', '--server', BASE, freshDb,
-        ...(process.env.STDB_MODULE_BIN
-          ? ['--bin-path', process.env.STDB_MODULE_BIN]
-          : ['--module-path', 'server']),
+        '--bin-path', MODULE_BIN,
         '--delete-data', '--yes',
       ],
       { stdio: 'ignore' },
