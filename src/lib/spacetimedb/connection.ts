@@ -408,7 +408,15 @@ function scheduleReconnect(): void {
   }, delay)
 }
 
-export async function connect(): Promise<void> {
+export interface ConnectOptions {
+  /**
+   * The caller admitted this exact server a moment ago (`selectServer`). Every
+   * other connect, reconnects included, re-checks compatibility first.
+   */
+  compatibilityChecked?: boolean
+}
+
+export async function connect(options: ConnectOptions = {}): Promise<void> {
   intentionalDisconnect = false
   const generation = connectionGeneration
   const abandoned = () => generation !== connectionGeneration
@@ -423,7 +431,9 @@ export async function connect(): Promise<void> {
 
   const attemptPromise = (async () => {
     setStatus('connecting')
-    await ensureServerCompatibility(serverConfig, true)
+    // Skipping this saves a full round trip on every start: selectServer has
+    // just fetched and committed the same discovery document.
+    if (!options.compatibilityChecked) await ensureServerCompatibility(serverConfig, true)
     if (abandoned()) return
 
     // `reportErrors` controls whether a final-candidate failure surfaces a
