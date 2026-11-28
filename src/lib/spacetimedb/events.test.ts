@@ -35,13 +35,19 @@ vi.mock('./sync', () => ({
   syncPins: vi.fn(),
   syncVoiceParticipants: vi.fn(),
   syncUsers: vi.fn(),
+  syncGroups: vi.fn(),
+  syncGroupMessages: vi.fn(),
+  syncGroupVoice: vi.fn(),
   recomputeUnreadStateFromReadCursors: vi.fn(),
 }))
+
+vi.mock('../livekit', () => ({ endCallForLostGroup: vi.fn() }))
 
 vi.mock('./mappers', () => ({
   mapFriend: vi.fn(() => ({ status: 'Pending', requestedBy: 'x', userA: 'a', userB: 'b' })),
   mapDirectMessage: vi.fn((row: unknown) => row),
   mapMessage: vi.fn((row: unknown) => row),
+  mapGroupMessage: vi.fn((row: unknown) => row),
   mapDmServerInvite: vi.fn(() => ({ id: 1, senderIdentity: 's', recipientIdentity: 'r' })),
   mapServerMember: vi.fn((row: { userIdentity: string }) => row),
   normalizeIdentity: vi.fn((v: string) => v),
@@ -68,6 +74,8 @@ import { useConnectionStore } from '../../stores/connectionStore'
 import { useSelfStore } from '../../stores/selfStore'
 import { useChannelsStore } from '../../stores/channelsStore'
 import { useUiStore } from '../../stores/uiStore'
+import { useGroupStore } from '../../stores/groupStore'
+import { useFriendsStore } from '../../stores/friendsStore'
 import type { DbConnection } from '../../generated'
 
 /** Event contexts as the SDK tags them. */
@@ -289,5 +297,23 @@ describe('watchLiveTables', () => {
     vi.runAllTimers()
 
     expect(syncJoinRequests).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not notify for a group message from someone the caller blocked', () => {
+    useConnectionStore.setState({ identity: 'me' })
+    useGroupStore.setState({
+      groups: [{ id: 5, name: 'Trip', ownerIdentity: 'me', createdAt: '' }],
+      membersByGroup: {},
+      activeGroupId: null,
+    })
+    useFriendsStore.setState({ blocked: [{ blocker: 'me', blocked: 'blocked-user', createdAt: '' }] })
+    const { conn, handlers } = fakeConnection()
+    watchLiveTables(conn, () => true)
+
+    handlers.get('my_group_messages.insert')!(tx, { id: 1, groupId: 5, senderIdentity: 'blocked-user', content: 'secret' })
+    expect(notify).not.toHaveBeenCalled()
+
+    handlers.get('my_group_messages.insert')!(tx, { id: 2, groupId: 5, senderIdentity: 'friend', content: 'hi' })
+    expect(notify).toHaveBeenCalledOnce()
   })
 })

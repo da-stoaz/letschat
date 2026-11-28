@@ -40,6 +40,8 @@ import { useUiStore } from '../../stores/uiStore'
 import { useUsersStore } from '../../stores/usersStore'
 import { useSelfStore } from '../../stores/selfStore'
 import { groupLabel, useGroupStore } from '../../stores/groupStore'
+import { isBlockedBy, useFriendsStore } from '../../stores/friendsStore'
+import { endCallForLostGroup } from '../livekit'
 import { formatDmPreview } from '../../features/dm/systemMessages'
 import type { DirectMessage, GroupMessage, Identity, Message } from '../../types/domain'
 
@@ -204,6 +206,7 @@ export function handleIncomingGroupMessage(message: GroupMessage): void {
   if (!me || sameIdentity(message.senderIdentity, me)) return
   const ui = useUiStore.getState()
   if (ui.mutedUsers[normalizeIdentity(message.senderIdentity) as Identity]) return
+  if (isBlockedBy(useFriendsStore.getState().blocked, message.senderIdentity)) return
   const groups = useGroupStore.getState()
   const group = groups.groups.find((row) => row.id === message.groupId)
   if (!group) return
@@ -386,8 +389,10 @@ export function watchLiveTables(conn: DbConnection, isLive: () => boolean): void
     }
   })
   conn.db.my_friends.onDelete(friends)
-  conn.db.my_blocks.onInsert(friends)
-  conn.db.my_blocks.onDelete(friends)
+  // A block hides that person's group messages, so unread counts change too.
+  const blocks = stale('friends', () => syncFriends(conn), true)
+  conn.db.my_blocks.onInsert(blocks)
+  conn.db.my_blocks.onDelete(blocks)
 
   const dms = stale('directMessages', () => syncDirectMessages(conn), true)
   conn.db.my_direct_messages.onInsert((ctx, row) => {
@@ -402,7 +407,10 @@ export function watchLiveTables(conn: DbConnection, isLive: () => boolean): void
   conn.db.my_dm_voice_participants.onUpdate(dmVoice)
   conn.db.my_dm_voice_participants.onDelete(dmVoice)
 
-  const groups = stale('groups', () => syncGroups(conn))
+  const groups = stale('groups', () => {
+    syncGroups(conn)
+    endCallForLostGroup()
+  })
   conn.db.my_groups.onInsert(groups)
   conn.db.my_groups.onUpdate(groups)
   conn.db.my_groups.onDelete(groups)

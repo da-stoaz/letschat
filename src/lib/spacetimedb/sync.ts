@@ -1,4 +1,4 @@
-import { resetCallSessions } from '../livekit'
+import { endCallForLostGroup, resetCallSessions } from '../livekit'
 import { useComposerStore } from '../../stores/composerStore'
 import { readingPositions } from '../../features/chat/readingPosition'
 import type { DbConnection } from '../../generated'
@@ -36,7 +36,7 @@ import { useJoinRequestStore, type JoinRequestWithUser } from '../../stores/join
 import { useDmStore } from '../../stores/dmStore'
 import { GROUP_STORE_INITIAL, useGroupStore } from '../../stores/groupStore'
 import { useDmVoiceStore } from '../../stores/dmVoiceStore'
-import { useFriendsStore } from '../../stores/friendsStore'
+import { isBlockedBy, useFriendsStore } from '../../stores/friendsStore'
 import { useMembersStore } from '../../stores/membersStore'
 import { useMessagesStore } from '../../stores/messagesStore'
 import { usePinsStore } from '../../stores/pinsStore'
@@ -136,10 +136,13 @@ export function recomputeUnreadStateFromReadCursors(): void {
   }
 
   const unreadByGroup: Record<number, number> = {}
+  const blocked = useFriendsStore.getState().blocked
   for (const [groupIdKey, thread] of Object.entries(useGroupStore.getState().messagesByGroup)) {
     const lastReadAtMs = Date.parse(readRowsByScope[`group:${groupIdKey}`]?.lastReadAt ?? '') || 0
     unreadByGroup[Number(groupIdKey)] = thread.filter((message) =>
-      normalizeIdentity(message.senderIdentity) !== normalizedSelf && Date.parse(message.sentAt) > lastReadAtMs,
+      normalizeIdentity(message.senderIdentity) !== normalizedSelf
+      && !isBlockedBy(blocked, message.senderIdentity)
+      && Date.parse(message.sentAt) > lastReadAtMs,
     ).length
   }
   useGroupStore.getState().setUnread(unreadByGroup)
@@ -450,6 +453,7 @@ export function syncGroupState(conn: DbConnection): void {
   syncGroupVoice(conn)
   // Last: views treat "supported" as "loaded" and must not see it before the rows.
   useGroupStore.getState().setSupported(true)
+  endCallForLostGroup()
   recomputeUnreadStateFromReadCursors()
 }
 
@@ -521,9 +525,10 @@ export function syncAll(conn: DbConnection): void {
   syncFriends(conn)
   syncDirectMessages(conn)
   syncDmVoiceParticipants(conn)
-  syncGroups(conn)
-  syncGroupMessages(conn)
-  syncGroupVoice(conn)
+  // Group tables are deliberately absent: they belong to the separate group
+  // subscription (`syncGroupState`). On a reconnect this runs before that one
+  // applies, and syncing here would empty every group for a moment and send an
+  // open group view away.
   syncPresenceStates(conn)
   syncTypingStates(conn)
   syncReadStates(conn)

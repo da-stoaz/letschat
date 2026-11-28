@@ -4,6 +4,7 @@ import { useVoiceSessionStore } from '../stores/voiceSessionStore'
 import { useDmVoiceSessionStore } from '../stores/dmVoiceSessionStore'
 import { useServerConfigStore } from '../stores/serverConfigStore'
 import { useVoiceStore } from '../stores/voiceStore'
+import { useGroupStore } from '../stores/groupStore'
 import { reducers } from './spacetimedb'
 
 const mocks = vi.hoisted(() => ({
@@ -81,7 +82,7 @@ vi.mock('livekit-client', () => {
 
 const {
   joinLiveKitVoice, joinLiveKitDmVoice, leaveLiveKitVoice, leaveLiveKitDmVoice,
-  joinLiveKitGroupVoice, leaveLiveKitGroupVoice,
+  joinLiveKitGroupVoice, leaveLiveKitGroupVoice, endCallForLostGroup,
   resetCallSessions, retryCallCleanup,
   setLocalCameraEnabled, isCallCancelled, getCaptureErrorMessage, getScreenShareErrorMessage, privacySettingsDevice,
   prepareCallReload, restoreCallAfterReload,
@@ -226,6 +227,20 @@ describe('call ownership and recovery', () => {
     expect(useVoiceSessionStore.getState()).toMatchObject({ room: group, joinedGroupId: 7, joinedChannelId: null, joining: false })
     await leaveLiveKitGroupVoice(7, group)
     expect(mocks.leaveGroup).toHaveBeenCalledWith(7)
+    expect(useVoiceSessionStore.getState()).toMatchObject({ room: null, joinedGroupId: null })
+  })
+
+  it('ends the call in a group the caller left, but not while groups are still loading', async () => {
+    const group = { id: 7, name: null, ownerIdentity: 'x', createdAt: '' }
+    await joinLiveKitGroupVoice(7)
+    useGroupStore.setState({ supported: null, groups: [] })
+    endCallForLostGroup()
+    useGroupStore.setState({ supported: true, groups: [group] })
+    endCallForLostGroup()
+    expect(mocks.leaveGroup).not.toHaveBeenCalled()
+    useGroupStore.setState({ supported: true, groups: [] })
+    endCallForLostGroup()
+    await vi.waitFor(() => expect(mocks.leaveGroup).toHaveBeenCalledWith(7))
     expect(useVoiceSessionStore.getState()).toMatchObject({ room: null, joinedGroupId: null })
   })
 

@@ -14,3 +14,12 @@ export const useFriendsStore = create<FriendsState>((set) => ({
   setFriends: (friends) => set({ friends }),
   setBlocked: (blocked) => set({ blocked }),
 }))
+
+/**
+ * Whether the caller blocked `identity`. Blocks don't gate group messages, so
+ * group views, previews, unread counts and notifications skip such senders.
+ */
+export function isBlockedBy(blocked: Block[], identity: string): boolean {
+  const key = identity.trim().toLowerCase()
+  return blocked.some((row) => row.blocked.trim().toLowerCase() === key)
+}

@@ -1070,6 +1070,19 @@ export async function leaveLiveKitGroupVoice(groupId: number, room: Room | null)
   await endCall({ kind: 'group', id: groupId }, room)
 }
 
+/**
+ * Leaving a group, being removed, or the group being deleted ends this client's
+ * call there at once, instead of when the LiveKit reconciler notices (~40 s).
+ * Call only with complete group rows (the group subscription applied).
+ */
+export function endCallForLostGroup(): void {
+  const { joinedGroupId, room } = useVoiceSessionStore.getState()
+  const groups = useGroupStore.getState()
+  if (joinedGroupId === null || groups.supported !== true) return
+  if (groups.groups.some((group) => group.id === joinedGroupId)) return
+  void leaveLiveKitGroupVoice(joinedGroupId, room)
+}
+
 export async function leaveLiveKitVoice(channelId: number, room: Room | null): Promise<void> {
   await endCall({ kind: 'channel', id: channelId }, room)
 }

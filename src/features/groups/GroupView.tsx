@@ -17,7 +17,7 @@ import { loadOlderGroupMessages } from '../../lib/spacetimedb/history'
 import { sameIdentity } from '../../lib/spacetimedb/mappers'
 import { useComposerStore } from '../../stores/composerStore'
 import { useConnectionStore } from '../../stores/connectionStore'
-import { useFriendsStore } from '../../stores/friendsStore'
+import { isBlockedBy, useFriendsStore } from '../../stores/friendsStore'
 import { useGroupStore } from '../../stores/groupStore'
 import { ChatComposer } from '../chat/ChatComposer'
 import { ChatMessageFeed } from '../chat/ChatMessageFeed'
@@ -59,9 +59,8 @@ export function GroupView({ groupId }: { groupId: number }) {
   // Blocks do not gate group messages; the viewer just doesn't see the
   // blocked person's (as Discord does).
   const renderMessages = useMemo(() => {
-    const hidden = new Set(blocked.map((b) => b.blocked.toLowerCase()))
     return messages
-      .filter((message) => !hidden.has(message.senderIdentity.toLowerCase()))
+      .filter((message) => !isBlockedBy(blocked, message.senderIdentity))
       .map((message) => {
         const system = parseDmSystemMessage(message.content)
         const sender = users[message.senderIdentity]

@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { useConnectionStore } from '../../stores/connectionStore'
-import { useFriendsStore } from '../../stores/friendsStore'
+import { isBlockedBy, useFriendsStore } from '../../stores/friendsStore'
 import { useGroupStore, groupLabel } from '../../stores/groupStore'
 import { useUsersStore } from '../../stores/usersStore'
 import { sameIdentity } from '../../lib/spacetimedb/mappers'
@@ -91,11 +91,12 @@ export function useGroupRows(): GroupRowData[] {
   const messagesByGroup = useGroupStore((s) => s.messagesByGroup)
   const unreadByGroup = useGroupStore((s) => s.unreadByGroup)
   const voiceByGroup = useGroupStore((s) => s.voiceByGroup)
+  const blocked = useFriendsStore((s) => s.blocked)
   const labels = useGroupLabels()
   return useMemo(() => {
     if (!supported) return []
     return groups.map((group) => {
-      const last = messagesByGroup[group.id]?.at(-1) ?? null
+      const last = (messagesByGroup[group.id] ?? []).findLast((message) => !isBlockedBy(blocked, message.senderIdentity)) ?? null
       return {
         group,
         label: labels[group.id] ?? 'Group',
@@ -105,5 +106,5 @@ export function useGroupRows(): GroupRowData[] {
         inCall: (voiceByGroup[group.id] ?? []).length > 0,
       }
     })
-  }, [groups, labels, messagesByGroup, supported, unreadByGroup, voiceByGroup])
+  }, [blocked, groups, labels, messagesByGroup, supported, unreadByGroup, voiceByGroup])
 }
