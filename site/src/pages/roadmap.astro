@@ -106,6 +106,16 @@ const shipped = [
       "core-api warns on the admin dashboard when the Compose files on the server don't match its release.",
       "A schema change that would break older apps still stops for one explicit confirmation.",
     ],
+  },  {
+    id: "v1.10",
+    focus: "Group DMs",
+    blurb: "Conversations with up to 10 friends, in the same list as your direct messages.",
+    items: [
+      "Groups of 3 to 10 friends; any member can add friends, the owner renames, removes members and can hand over ownership.",
+      "Attachments, typing, unread counts and group calls, using the same call controls as channel calls.",
+      "Archived and restorable like every other conversation; when the last member leaves, the group and its files are deleted.",
+      "Blocked people's messages are hidden in groups. Apps older than 1.10 don't show groups.",
+    ],
   },
 ];
 
@@ -124,18 +134,6 @@ const upcoming = [
       "Free for open source through the SignPath Foundation. The application is prepared; release CI is wired up once it is approved.",
       "Re-sign the updater files after Authenticode signing, so Windows auto-updates keep verifying.",
       "SmartScreen warnings fade gradually: the free certificate builds reputation over time.",
-    ],
-  },
-  {
-    id: "Groups",
-    focus: "Group DMs",
-    priority: "P2",
-    status: "Now",
-    effort: "~4 weeks",
-    goals: [
-      "Group conversations of up to 10 friends, with owner controls for members and naming.",
-      "Attachments and group calls, archived and restorable like every other conversation.",
-      "Lands before end-to-end encryption so group chats can be encrypted from the start.",
     ],
   },
   {
