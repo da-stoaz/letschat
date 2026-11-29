@@ -26,6 +26,26 @@ Apply the document relevant to the code being changed. In particular:
   schema changes unless a tested archive rebuild is explicitly part of the
   migration.
 
+## Release notes
+
+The Release workflow creates each GitHub release with only the download table.
+Before the release is published, add these sections to its notes (see v1.10.0
+for an example):
+
+- **Upgrading a server**: the upgrade commands. When the release raises
+  `LETSCHAT_COMPOSE_REVISION`, download the new Compose files first, as in
+  `wget -O docker-compose.prod.base.yml https://github.com/da-stoaz/letschat/releases/latest/download/docker-compose.prod.base.yml`,
+  then run `docker compose pull && docker compose up -d`. Say what is missing
+  if that step is skipped, give the pinned variant (`releases/download/v<version>/`
+  plus `LETSCHAT_VERSION`), say whether calls drop, and link to
+  https://letschat.stoaz.net/breaking-changes. Without a Compose change, the
+  commands are just `docker compose pull && docker compose up -d`.
+- **What's new**: user-facing changes, one line each, including which older
+  apps lose features.
+
+A release that changes the Compose files or needs an upgrade step also gets an
+entry in `site/src/pages/breaking-changes.astro`, in the same PR.
+
 Plans under `.claude/plans/` are proposals, not descriptions of current
 behavior. Check each plan's status and revalidate it against the current code
 before implementing it.
