@@ -26,6 +26,7 @@ import { syncUnreadBadgeCount } from '../lib/notifications'
 import { GroupPickerDialog } from '../features/groups/GroupPickerDialog'
 import { LayoutModals, type MemberActionModal } from './app-layout/LayoutModals'
 import { MemberPanel } from './app-layout/MemberPanel'
+import type { SpaceAction } from './app-layout/SpaceMenu'
 import { SpaceMenuContext, type SpaceMenu } from '../features/users/userMenuContext'
 import { ActiveCallCard } from './app-layout/ActiveCallCard'
 import { MobileCallStrip } from '../features/voice/components/MobileCallStrip'
@@ -509,10 +510,23 @@ export function AppLayout() {
     openChannel(serverId, preferred.id)
   }
 
-  const openServerPanel = useCallback(() => {
-    if (!activeServerId) return
-    navigate(`/app/${activeServerId}/manage`)
-  }, [activeServerId, navigate])
+  const onSpaceAction = (serverId: number, action: SpaceAction) => {
+    if (action === 'read') {
+      for (const channel of channelsByServer[serverId] ?? []) {
+        if ((unreadByChannel[channel.id] ?? 0) === 0) continue
+        clearUnread(channel.id)
+        reducers.markChannelRead(channel.id).catch(() => undefined)
+      }
+    } else if (action === 'manage') {
+      navigate(`/app/${serverId}/manage`)
+    } else {
+      // The invite and leave dialogs act on the open space, so open it first.
+      if (serverId !== activeServerId) openServer(serverId)
+      if (action === 'invite') setShowInvite(true)
+      else setShowLeaveServer(true)
+    }
+  }
+
 
   const onServerLeft = useCallback(() => {
     toast.success('Left space')
@@ -585,10 +599,8 @@ export function AppLayout() {
       joinedVoiceChannelId={joinedVoiceChannelId}
       activeSpeakerIdentityKeys={activeSpeakerIdentityKeys}
       memberProfileByIdentity={memberProfileByIdentity}
-      onOpenInvite={() => setShowInvite(true)}
       onOpenCreateChannel={() => setShowCreateChannel(true)}
-      onOpenServerPanel={openServerPanel}
-      onLeaveServer={() => setShowLeaveServer(true)}
+      onSpaceAction={onSpaceAction}
       isChannelMuted={(channelId) => Boolean(mutedChannels[channelId])}
       onToggleChannelMute={(channelId) => toggleMutedChannel(channelId)}
       onSelectChannel={(channelId) => {
@@ -695,6 +707,7 @@ export function AppLayout() {
             dmUnreadByIdentity={unreadByDmPartner}
             hasVoiceActivityInServer={hasVoiceActivityInServer}
             dmCallActiveByIdentity={dmCallActiveByIdentity}
+            onSpaceAction={onSpaceAction}
           /> : null}
 
           {isFullPanePage || isMobile ? null : (

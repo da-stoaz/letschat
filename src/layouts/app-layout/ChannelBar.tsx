@@ -17,10 +17,8 @@ export function ChannelBar({
   joinedVoiceChannelId,
   activeSpeakerIdentityKeys,
   memberProfileByIdentity,
-  onOpenInvite,
   onOpenCreateChannel,
-  onOpenServerPanel,
-  onLeaveServer,
+  onSpaceAction,
   isChannelMuted,
   onToggleChannelMute,
   onSelectChannel,
@@ -47,10 +45,8 @@ export function ChannelBar({
         joinedVoiceChannelId={joinedVoiceChannelId}
         activeSpeakerIdentityKeys={activeSpeakerIdentityKeys}
         memberProfileByIdentity={memberProfileByIdentity}
-        onOpenInvite={onOpenInvite}
         onOpenCreateChannel={onOpenCreateChannel}
-        onOpenServerPanel={onOpenServerPanel}
-        onLeaveServer={onLeaveServer}
+        onSpaceAction={onSpaceAction}
         isChannelMuted={isChannelMuted}
         onToggleChannelMute={onToggleChannelMute}
         onSelectChannel={onSelectChannel}
