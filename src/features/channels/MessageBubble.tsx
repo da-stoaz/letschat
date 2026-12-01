@@ -1,5 +1,8 @@
-import { useMemo, useRef, useState } from 'react'
-import { PhoneCallIcon, PhoneMissedIcon, PhoneOffIcon, PencilIcon, PinIcon, PinOffIcon, Trash2Icon, MoreHorizontalIcon, Loader2Icon } from 'lucide-react'
+import { useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import { CopyIcon, PhoneCallIcon, PhoneMissedIcon, PhoneOffIcon, PencilIcon, PinIcon, PinOffIcon, Trash2Icon, MoreHorizontalIcon, Loader2Icon } from 'lucide-react'
+import { toast } from 'sonner'
+import { ContextMenu as ContextMenuPrimitive } from '@base-ui/react/context-menu'
+import { ContextMenu, ContextMenuContent } from '@/components/ui/context-menu'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
@@ -53,6 +56,26 @@ function sameIdentity(left: string, right: string | null): boolean {
 
 function formatTimestamp(iso: string): string {
   return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+}
+
+/**
+ * Right-click (long-press) a message for its actions. Links, media and selected
+ * text keep the browser's own menu (open in new tab, save image, copy).
+ */
+function MessageContextMenu({ items, children }: { items: ReactNode; children: ReactElement }) {
+  if (!items) return children
+  return (
+    <ContextMenu>
+      <ContextMenuPrimitive.Trigger
+        render={children}
+        onContextMenu={(event) => {
+          const target = event.target as HTMLElement
+          if (window.getSelection()?.toString() || target.closest('a, img, video, audio')) event.preventBaseUIHandler()
+        }}
+      />
+      <ContextMenuContent className="w-48">{items}</ContextMenuContent>
+    </ContextMenu>
+  )
 }
 
 export function MessageBubble({
@@ -172,10 +195,19 @@ export function MessageBubble({
               }
 
               const isHighlighted = highlightMessageId != null && message.id === highlightMessageId
+              const startEdit = () => { setEditingId(message.id); setEditDraft(parsed.text); setEditError(null) }
+              const menuItems = message.deleted || isEditing || !(hasText || canEdit || canDelete || canPin) ? null : <>
+                {hasText ? <DropdownMenuItem onClick={() => {
+                  navigator.clipboard.writeText(parsed.text).then(() => toast.success('Copied'), () => toast.error('Could not copy.'))
+                }}><CopyIcon />Copy text</DropdownMenuItem> : null}
+                {canEdit ? <DropdownMenuItem onClick={startEdit}><PencilIcon />Edit message</DropdownMenuItem> : null}
+                {canPin ? <DropdownMenuItem onClick={() => onTogglePin?.(message, !isPinned)}>{isPinned ? <PinOffIcon /> : <PinIcon />}{isPinned ? 'Unpin message' : 'Pin message'}</DropdownMenuItem> : null}
+                {canDelete ? <DropdownMenuItem variant="destructive" onClick={event => confirmDelete(message, event.currentTarget)}><Trash2Icon />Delete message</DropdownMenuItem> : null}
+              </>
 
               return (
+                <MessageContextMenu key={message.id} items={menuItems}>
                 <div
-                  key={message.id}
                   data-message-id={message.id}
                   className={`group/message relative rounded-md transition-colors ${touch && !message.deleted && !isEditing && (canEdit || canDelete || canPin) ? 'pr-11 min-h-11' : ''} ${
                     isHighlighted ? 'bg-primary/15 ring-1 ring-primary/40' : ''
@@ -230,11 +262,7 @@ export function MessageBubble({
                   {!isEditing && !message.deleted && touch && (canEdit || canDelete || canPin) ? (
                     <DropdownMenu>
                       <DropdownMenuTrigger render={<Button variant="ghost" size="icon" className="absolute top-0 right-0" aria-label="Message actions" />}><MoreHorizontalIcon className="size-4" /></DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="w-44">
-                        {canEdit ? <DropdownMenuItem onClick={() => { setEditingId(message.id); setEditDraft(parsed.text); setEditError(null) }}><PencilIcon />Edit message</DropdownMenuItem> : null}
-                        {canPin ? <DropdownMenuItem onClick={() => onTogglePin?.(message, !isPinned)}>{isPinned ? <PinOffIcon /> : <PinIcon />}{isPinned ? 'Unpin message' : 'Pin message'}</DropdownMenuItem> : null}
-                        {canDelete ? <DropdownMenuItem variant="destructive" onClick={event => confirmDelete(message, event.currentTarget)}><Trash2Icon />Delete message</DropdownMenuItem> : null}
-                      </DropdownMenuContent>
+                      <DropdownMenuContent align="end" className="w-48">{menuItems}</DropdownMenuContent>
                     </DropdownMenu>
                   ) : null}
                   {!isEditing && !message.deleted && !touch && (canEdit || canDelete || canPin) ? (
@@ -250,11 +278,7 @@ export function MessageBubble({
                         </Button>
                       ) : null}
                       {canEdit ? (
-                        <Button size="icon-xs" variant="ghost" aria-label="Edit message" onClick={() => {
-                          setEditingId(message.id)
-                          setEditDraft(parsed.text)
-                          setEditError(null)
-                        }}>
+                        <Button size="icon-xs" variant="ghost" aria-label="Edit message" onClick={startEdit}>
                           <PencilIcon className="size-3.5" />
                         </Button>
                       ) : null}
@@ -266,6 +290,7 @@ export function MessageBubble({
                     </div>
                   ) : null}
                 </div>
+                </MessageContextMenu>
               )
             })}
           </div>
