@@ -2,116 +2,23 @@ import { useMemo } from 'react'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { ScrollArea } from '@/components/ui/scroll-area'
-import {
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
-} from '@/components/ui/dropdown-menu'
 import { PresenceDot } from '@/components/user/PresenceDot'
 import { UserContextMenu, UserMenuButton } from '../../features/users/UserMenu'
+import { isTimedOut } from '../../features/users/spaceMenuContext'
 import { useUserPresentation } from '../../hooks/useUserPresentation'
 import { userInitials } from './helpers'
-import {
-  ShieldCheckIcon,
-  UserMinusIcon,
-  HammerIcon,
-  ClockIcon,
-  CrownIcon,
-  MoreHorizontalIcon,
-  TimerOffIcon,
-} from 'lucide-react'
+import { ClockIcon, MoreHorizontalIcon } from 'lucide-react'
 import type { ServerMemberWithUser } from '../../stores/membersStore'
-import type { Role } from '../../types/domain'
 
 interface MemberPanelProps {
   showHeader?: boolean
   members: ServerMemberWithUser[]
   selfIdentity: string | null
-  selfRole: Role | null
-  serverId: number | null
-  onKick: (member: ServerMemberWithUser) => void
-  onBan: (member: ServerMemberWithUser) => void
-  onTimeout: (member: ServerMemberWithUser) => void
-  onRemoveTimeout: (member: ServerMemberWithUser) => void
-  onSetRole: (member: ServerMemberWithUser, newRole: 'Member' | 'Moderator') => void
-  onTransferOwnership: (member: ServerMemberWithUser) => void
 }
 
 const ROLE_ORDER = ['Owner', 'Moderator', 'Member'] as const
 
-function isTimedOut(member: ServerMemberWithUser): boolean {
-  if (!member.timeoutUntil) return false
-  return new Date(member.timeoutUntil).getTime() > Date.now()
-}
-
-type ModerationHandlers = Pick<MemberPanelProps, 'onKick' | 'onBan' | 'onTimeout' | 'onRemoveTimeout' | 'onSetRole' | 'onTransferOwnership'>
-
-/** Moderator actions, shared by the row's "…" menu and its right-click menu. */
-function ModerationItems({
-  member,
-  selfRole,
-  timedOut,
-  onKick,
-  onBan,
-  onTimeout,
-  onRemoveTimeout,
-  onSetRole,
-  onTransferOwnership,
-}: ModerationHandlers & { member: ServerMemberWithUser; selfRole: Role | null; timedOut: boolean }) {
-  return (
-    <DropdownMenuGroup>
-      <DropdownMenuLabel>Moderation</DropdownMenuLabel>
-      {timedOut ? (
-        <DropdownMenuItem onClick={() => onRemoveTimeout(member)}><TimerOffIcon />Remove timeout</DropdownMenuItem>
-      ) : (
-        <DropdownMenuItem onClick={() => onTimeout(member)}><ClockIcon />Timeout</DropdownMenuItem>
-      )}
-      <DropdownMenuItem variant="destructive" onClick={() => onKick(member)}><UserMinusIcon />Kick</DropdownMenuItem>
-      <DropdownMenuItem variant="destructive" onClick={() => onBan(member)}><HammerIcon />Ban</DropdownMenuItem>
-      {selfRole === 'Owner' && member.role !== 'Owner' ? (
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger><ShieldCheckIcon />Role</DropdownMenuSubTrigger>
-          <DropdownMenuSubContent className="w-48">
-            <DropdownMenuRadioGroup value={member.role} onValueChange={(role: 'Member' | 'Moderator') => onSetRole(member, role)}>
-              <DropdownMenuRadioItem closeOnClick value="Member">Member</DropdownMenuRadioItem>
-              <DropdownMenuRadioItem closeOnClick value="Moderator">Moderator</DropdownMenuRadioItem>
-            </DropdownMenuRadioGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => onTransferOwnership(member)}><CrownIcon />Transfer ownership</DropdownMenuItem>
-          </DropdownMenuSubContent>
-        </DropdownMenuSub>
-      ) : null}
-    </DropdownMenuGroup>
-  )
-}
-
-function MemberRow({
-  member,
-  selfIdentity,
-  selfRole,
-  onKick,
-  onBan,
-  onTimeout,
-  onRemoveTimeout,
-  onSetRole,
-  onTransferOwnership,
-}: {
-  member: ServerMemberWithUser
-  selfIdentity: string | null
-  selfRole: Role | null
-  onKick: (m: ServerMemberWithUser) => void
-  onBan: (m: ServerMemberWithUser) => void
-  onTimeout: (m: ServerMemberWithUser) => void
-  onRemoveTimeout: (m: ServerMemberWithUser) => void
-  onSetRole: (m: ServerMemberWithUser, role: 'Member' | 'Moderator') => void
-  onTransferOwnership: (m: ServerMemberWithUser) => void
-}) {
+function MemberRow({ member, selfIdentity }: { member: ServerMemberWithUser; selfIdentity: string | null }) {
   const presentation = useUserPresentation(member.userIdentity)
   const displayName = member.user?.displayName || member.user?.username || presentation.displayName
   const username = member.user?.username || presentation.username
@@ -119,17 +26,8 @@ function MemberRow({
   const isSelf = selfIdentity?.toLowerCase() === member.userIdentity.toLowerCase()
   const timedOut = isTimedOut(member)
 
-  const canManage = selfRole === 'Owner' || selfRole === 'Moderator'
-  const canActOnTarget =
-    canManage &&
-    !isSelf &&
-    (member.role === 'Member' || selfRole === 'Owner')
-  const moderation = canActOnTarget ? <ModerationItems member={member} selfRole={selfRole} timedOut={timedOut}
-    onKick={onKick} onBan={onBan} onTimeout={onTimeout} onRemoveTimeout={onRemoveTimeout}
-    onSetRole={onSetRole} onTransferOwnership={onTransferOwnership} /> : null
-
   return (
-    <UserContextMenu identity={member.userIdentity} member={member} moderation={moderation}>
+    <UserContextMenu identity={member.userIdentity}>
     <div
       className={`flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-muted/40 group ${timedOut ? 'opacity-60' : ''}`}
     >
@@ -154,8 +52,6 @@ function MemberRow({
       ) : (
         <UserMenuButton
           identity={member.userIdentity}
-          member={member}
-          moderation={moderation}
           align="end"
           label={`Actions for ${displayName}`}
           className="touch-visible size-6 rounded flex items-center justify-center opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 data-popup-open:opacity-100 hover:bg-muted transition-opacity"
@@ -168,18 +64,7 @@ function MemberRow({
   )
 }
 
-export function MemberPanel({
-  showHeader = true,
-  members,
-  selfIdentity,
-  selfRole,
-  onKick,
-  onBan,
-  onTimeout,
-  onRemoveTimeout,
-  onSetRole,
-  onTransferOwnership,
-}: MemberPanelProps) {
+export function MemberPanel({ showHeader = true, members, selfIdentity }: MemberPanelProps) {
   const groupedMembers = useMemo(() => {
     const groups: Record<(typeof ROLE_ORDER)[number], ServerMemberWithUser[]> = {
       Owner: [],
@@ -222,13 +107,6 @@ export function MemberPanel({
                     key={`${member.serverId}:${member.userIdentity}`}
                     member={member}
                     selfIdentity={selfIdentity}
-                    selfRole={selfRole}
-                    onKick={onKick}
-                    onBan={onBan}
-                    onTimeout={onTimeout}
-                    onRemoveTimeout={onRemoveTimeout}
-                    onSetRole={onSetRole}
-                    onTransferOwnership={onTransferOwnership}
                   />
                 ))}
               </section>

@@ -26,6 +26,7 @@ import { syncUnreadBadgeCount } from '../lib/notifications'
 import { GroupPickerDialog } from '../features/groups/GroupPickerDialog'
 import { LayoutModals, type MemberActionModal } from './app-layout/LayoutModals'
 import { MemberPanel } from './app-layout/MemberPanel'
+import { SpaceMenuContext, type SpaceMenu } from '../features/users/spaceMenuContext'
 import { ActiveCallCard } from './app-layout/ActiveCallCard'
 import { MobileCallStrip } from '../features/voice/components/MobileCallStrip'
 import { CallAudioRenderer } from '../features/voice/components/CallAudioRenderer'
@@ -605,22 +606,21 @@ export function AppLayout() {
       onOpenCompose={() => setShowComposeDm(true)}
     />
   )
+  const spaceMenu = useMemo<SpaceMenu | null>(() => activeServerId === null ? null : {
+    members: activeServerMembers,
+    selfRole: role,
+    onKick: (member) => setMemberAction({ kind: 'kick', member }),
+    onBan: (member) => setMemberAction({ kind: 'ban', member }),
+    onTimeout: (member) => setMemberAction({ kind: 'timeout', member }),
+    onRemoveTimeout: (member) => {
+      reducers.removeTimeout(activeServerId, member.userIdentity)
+        .catch((error: unknown) => toast.error(error instanceof Error ? error.message : 'Could not remove the timeout.'))
+    },
+    onSetRole: (member, newRole) => setMemberAction({ kind: 'setRole', member, newRole }),
+    onTransferOwnership: (member) => setMemberAction({ kind: 'transferOwnership', member }),
+  }, [activeServerId, activeServerMembers, role])
   const memberPanel = (
-    <MemberPanel
-      showHeader={inlineMembers}
-      members={activeServerMembers}
-      selfIdentity={selfIdentity}
-      selfRole={role}
-      serverId={activeServerId}
-      onKick={(member) => setMemberAction({ kind: 'kick', member })}
-      onBan={(member) => setMemberAction({ kind: 'ban', member })}
-      onTimeout={(member) => setMemberAction({ kind: 'timeout', member })}
-      onRemoveTimeout={async (member) => {
-        if (activeServerId !== null) await reducers.removeTimeout(activeServerId, member.userIdentity)
-      }}
-      onSetRole={(member, newRole) => setMemberAction({ kind: 'setRole', member, newRole })}
-      onTransferOwnership={(member) => setMemberAction({ kind: 'transferOwnership', member })}
-    />
+    <MemberPanel showHeader={inlineMembers} members={activeServerMembers} selfIdentity={selfIdentity} />
   )
 
   const mainPane = (
@@ -658,7 +658,7 @@ export function AppLayout() {
   )
 
   return (
-    <>
+    <SpaceMenuContext value={spaceMenu}>
       {/* Persistent call audio sinks — keep audio playing across view navigation. */}
       <CallAudioRenderer />
       <main
@@ -747,6 +747,6 @@ export function AppLayout() {
       />
 
       <GroupPickerDialog open={showComposeDm} onOpenChange={setShowComposeDm} mode={{ kind: 'create' }} />
-    </>
+    </SpaceMenuContext>
   )
 }

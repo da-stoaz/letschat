@@ -1,11 +1,14 @@
-import { useState, type ReactElement, type ReactNode } from 'react'
+import { use, useState, type ReactElement, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Track } from 'livekit-client'
 import { toast } from 'sonner'
-import { BanIcon, CheckIcon, MessageSquareIcon, PhoneIcon, UserPlusIcon } from 'lucide-react'
+import { BanIcon, CheckIcon, ClockIcon, CrownIcon, HammerIcon, MessageSquareIcon, PhoneIcon, ShieldCheckIcon, TimerOffIcon, UserMinusIcon, UserPlusIcon } from 'lucide-react'
 import { ContextMenu as ContextMenuPrimitive } from '@base-ui/react/context-menu'
 import { ContextMenu, ContextMenuContent } from '@/components/ui/context-menu'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup,
+  DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { PresenceDot } from '@/components/user/PresenceDot'
 import { ConfirmActionDialog } from '@/components/ConfirmActionDialog'
@@ -21,7 +24,8 @@ import { useGroupStore } from '../../stores/groupStore'
 import { useVoiceSessionStore } from '../../stores/voiceSessionStore'
 import { useVoiceStore } from '../../stores/voiceStore'
 import { VolumeSlider } from '../voice/components/CallVolumeMixer'
-import type { ServerMember } from '../../types/domain'
+import type { ServerMemberWithUser } from '../../stores/membersStore'
+import { isTimedOut, SpaceMenuContext, type SpaceMenu } from './spaceMenuContext'
 
 const key = (identity: string) => identity.trim().toLowerCase()
 
@@ -60,10 +64,37 @@ function run(action: Promise<unknown>, fallback: string) {
   action.catch(error => toast.error(error instanceof Error ? error.message : fallback))
 }
 
+/** Moderator actions on `member`, for whoever the open space lets act on them. */
+function ModerationItems({ member, space }: { member: ServerMemberWithUser; space: SpaceMenu }) {
+  return (
+    <DropdownMenuGroup>
+      <DropdownMenuLabel>Moderation</DropdownMenuLabel>
+      {isTimedOut(member) ? (
+        <DropdownMenuItem onClick={() => space.onRemoveTimeout(member)}><TimerOffIcon />Remove timeout</DropdownMenuItem>
+      ) : (
+        <DropdownMenuItem onClick={() => space.onTimeout(member)}><ClockIcon />Timeout</DropdownMenuItem>
+      )}
+      <DropdownMenuItem variant="destructive" onClick={() => space.onKick(member)}><UserMinusIcon />Kick</DropdownMenuItem>
+      <DropdownMenuItem variant="destructive" onClick={() => space.onBan(member)}><HammerIcon />Ban</DropdownMenuItem>
+      {space.selfRole === 'Owner' ? (
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger><ShieldCheckIcon />Role</DropdownMenuSubTrigger>
+          <DropdownMenuSubContent className="w-48">
+            <DropdownMenuRadioGroup value={member.role} onValueChange={(role: 'Member' | 'Moderator') => space.onSetRole(member, role)}>
+              <DropdownMenuRadioItem closeOnClick value="Member">Member</DropdownMenuRadioItem>
+              <DropdownMenuRadioItem closeOnClick value="Moderator">Moderator</DropdownMenuRadioItem>
+            </DropdownMenuRadioGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={() => space.onTransferOwnership(member)}><CrownIcon />Transfer ownership</DropdownMenuItem>
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+      ) : null}
+    </DropdownMenuGroup>
+  )
+}
+
 /** Mounted only while the menu is open, so closed menus cost no store subscriptions. */
-function UserMenuBody({ identity, member, moderation, onBlock }: {
-  identity: string; member?: ServerMember; moderation?: ReactNode; onBlock: () => void
-}) {
+function UserMenuBody({ identity, onBlock }: { identity: string; onBlock: () => void }) {
   const navigate = useNavigate()
   const user = useUserPresentation(identity)
   const self = useConnectionStore(s => s.identity)
@@ -73,6 +104,11 @@ function UserMenuBody({ identity, member, moderation, onBlock }: {
   const isSelf = self !== null && key(self) === key(identity)
   const accepted = friend?.status === 'Accepted'
   const incoming = friend?.status === 'Pending' && key(friend.requestedBy) === key(identity)
+  const space = use(SpaceMenuContext)
+  const member = space?.members.find(m => key(m.userIdentity) === key(identity))
+  // UX only: the reducers enforce the same rule (owners act on anyone, moderators on members).
+  const canModerate = space !== null && member !== undefined && !isSelf && member.role !== 'Owner'
+    && (space.selfRole === 'Owner' || (space.selfRole === 'Moderator' && member.role === 'Member'))
 
   const joined = member ? new Date(member.joinedAt).toLocaleDateString(undefined, { dateStyle: 'medium' }) : null
 
@@ -107,7 +143,7 @@ function UserMenuBody({ identity, member, moderation, onBlock }: {
     </div>}
     {isSelf ? null : <>
       {inCall ? <><DropdownMenuSeparator /><VolumeControls identity={identity} /></> : null}
-      {moderation ? <><DropdownMenuSeparator />{moderation}</> : null}
+      {canModerate && member && space ? <><DropdownMenuSeparator /><ModerationItems member={member} space={space} /></> : null}
       <DropdownMenuSeparator />
       {blocked ? (
         <DropdownMenuItem onClick={() => run(reducers.unblockUser(identity), 'Could not unblock.')}><BanIcon />Unblock</DropdownMenuItem>
@@ -129,19 +165,12 @@ function BlockDialog({ identity, onClose }: { identity: string; onClose: () => v
     action="Block" onClose={onClose} onConfirm={() => reducers.blockUser(identity)} /></span>
 }
 
-interface UserMenuProps {
-  identity: string | undefined
-  /** Their membership in the current space, shown as role and join date. */
-  member?: ServerMember
-  /** Extra items (e.g. moderator actions) appended below the social actions. */
-  moderation?: ReactNode
-}
-
 /**
  * Right-click (or long-press) a person to see their profile and act on them:
- * friend, message, call, block, their call volume, and any `moderation` items.
+ * friend, message, call, block, their call volume and, inside a space, their
+ * role and the moderator actions the viewer is allowed.
  */
-export function UserContextMenu({ identity, member, moderation, children }: UserMenuProps & { children: ReactElement }) {
+export function UserContextMenu({ identity, children }: { identity: string | undefined; children: ReactElement }) {
   const [blocking, setBlocking] = useState(false)
   if (!identity) return children
   return <>
@@ -149,7 +178,7 @@ export function UserContextMenu({ identity, member, moderation, children }: User
       {/* Bare trigger: the shadcn wrapper would overwrite the child's data-slot (e.g. avatar group styling). */}
       <ContextMenuPrimitive.Trigger render={children} />
       <ContextMenuContent className="w-64" onClick={stop}>
-        <UserMenuBody identity={identity} member={member} moderation={moderation} onBlock={() => setBlocking(true)} />
+        <UserMenuBody identity={identity} onBlock={() => setBlocking(true)} />
       </ContextMenuContent>
     </ContextMenu>
     {blocking ? <BlockDialog identity={identity} onClose={() => setBlocking(false)} /> : null}
@@ -157,7 +186,7 @@ export function UserContextMenu({ identity, member, moderation, children }: User
 }
 
 /** The same menu on a plain click: a message author, or a row's "…" button. */
-export function UserMenuButton({ identity, member, moderation, className, label, align, children }: UserMenuProps & {
+export function UserMenuButton({ identity, className, label, align, children }: {
   identity: string; className?: string; label?: string; align?: 'start' | 'end'; children: ReactNode
 }) {
   const [blocking, setBlocking] = useState(false)
@@ -165,7 +194,7 @@ export function UserMenuButton({ identity, member, moderation, className, label,
     <DropdownMenu>
       <DropdownMenuTrigger aria-label={label} className={className}>{children}</DropdownMenuTrigger>
       <DropdownMenuContent align={align} className="w-64" onClick={stop}>
-        <UserMenuBody identity={identity} member={member} moderation={moderation} onBlock={() => setBlocking(true)} />
+        <UserMenuBody identity={identity} onBlock={() => setBlocking(true)} />
       </DropdownMenuContent>
     </DropdownMenu>
     {blocking ? <BlockDialog identity={identity} onClose={() => setBlocking(false)} /> : null}
