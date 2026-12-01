@@ -57,10 +57,14 @@ public static class AuthEndpoints
         // Verifies the current password, so it is guessable — rate-limit it.
         routes.MapPost("/auth/change-password", ChangePassword)
             .RequireRateLimiting(PasswordRateLimitPolicy);
+        // Verifies the current password too, so it shares the password budget.
+        routes.MapPost("/auth/change-email", ChangeEmail)
+            .RequireRateLimiting(PasswordRateLimitPolicy);
         routes.MapPost("/auth/renew-session", RenewSession);
 
         // Hit from the email link in a browser — returns an HTML page.
         routes.MapGet("/auth/confirm-email", ConfirmEmail);
+        routes.MapGet("/auth/confirm-email-change", ConfirmEmailChange);
     }
 
     private static async Task<RegisterResponse> Register(
@@ -458,6 +462,106 @@ public static class AuthEndpoints
         // password it just set, which is one well-tested path instead of two.
         await access.SyncAsync(user);
         return Results.NoContent();
+    }
+
+    /// <summary>
+    /// Mails a confirmation link to the new address. The account keeps its
+    /// current address until that link is opened (<see cref="ConfirmEmailChange"/>),
+    /// so a typo or a hijacked session cannot redirect account mail on its own.
+    /// </summary>
+    private static async Task<IResult> ChangeEmail(
+        ChangeEmailRequest request,
+        UserManager<ApplicationUser> users,
+        SignInManager<ApplicationUser> signIn,
+        TokenService tokens,
+        AccountEmailService accountEmail,
+        MailSendLimiter mailLimit)
+    {
+        var user = await tokens.RequireAccountAsync(
+            request.SessionToken, users, "Sign in before changing your email address.");
+
+        // 400, not 401: the client treats 401 as an expired session.
+        var check = await signIn.CheckPasswordSignInAsync(user, request.CurrentPassword ?? string.Empty, lockoutOnFailure: true);
+        if (check.IsLockedOut) throw ApiException.BadRequest(LockedOutMessage);
+        if (!check.Succeeded) throw ApiException.BadRequest("Your current password is incorrect.");
+
+        var email = Validation.NormalizeEmail(request.NewEmail);
+        if (email.Length > 256) throw ApiException.BadRequest("Email address is too long.");
+        if (string.Equals(user.Email, email, StringComparison.OrdinalIgnoreCase))
+            throw ApiException.BadRequest("That is already your email address.");
+        if (await users.FindByEmailAsync(email) is { } owner && owner.Id != user.Id)
+            throw ApiException.Conflict("That email address is unavailable.");
+
+        if (!mailLimit.TryAcquire(user.Id))
+            throw new ApiException(System.Net.HttpStatusCode.TooManyRequests,
+                "Please wait at least 60 seconds between emails. At most three emails can be requested per hour.");
+
+        try
+        {
+            await accountEmail.SendEmailChangeConfirmationAsync(user, email);
+        }
+        catch (EmailDeliveryException)
+        {
+            throw ApiException.ServiceUnavailable("The confirmation email could not be sent. Try again later.");
+        }
+        return Results.NoContent();
+    }
+
+    /// <summary>Applies an email change from the link mailed to the new address.</summary>
+    private static async Task<IResult> ConfirmEmailChange(
+        string? userId, string? email, string? token,
+        UserManager<ApplicationUser> users,
+        AccountEmailService accountEmail,
+        ILoggerFactory loggerFactory)
+    {
+        if (string.IsNullOrEmpty(userId) || string.IsNullOrEmpty(email) || string.IsNullOrEmpty(token))
+        {
+            return HtmlPage("Invalid link", "This confirmation link is malformed.", ok: false);
+        }
+
+        var user = await users.FindByIdAsync(userId);
+        if (user is null)
+        {
+            return HtmlPage("Invalid link", "This confirmation link is no longer valid.", ok: false);
+        }
+
+        var shown = System.Net.WebUtility.HtmlEncode(email);
+        // Opening the link twice (or a mail scanner opening it first) is not an error.
+        if (string.Equals(user.Email, email, StringComparison.OrdinalIgnoreCase) && user.EmailConfirmed)
+        {
+            return HtmlPage("Email changed", $"Your LetsChat email address is {shown}.", ok: true);
+        }
+
+        var previousEmail = user.Email;
+        user.UpdatedAtUtc = DateTime.UtcNow;
+        // Checks the token against this address and the security stamp, enforces
+        // unique emails, marks the address confirmed and rotates the stamp, which
+        // voids older reset and confirmation links sent to the previous address.
+        var result = await users.ChangeEmailAsync(user, email, token);
+        if (!result.Succeeded)
+        {
+            return result.Errors.Any(e => e.Code.Contains("Duplicate", StringComparison.OrdinalIgnoreCase))
+                ? HtmlPage("Address unavailable", "Another account uses this email address now.", ok: false)
+                : HtmlPage(
+                    "Link expired",
+                    "This confirmation link is invalid or has expired. Change your email again from the app.",
+                    ok: false);
+        }
+
+        if (!string.IsNullOrWhiteSpace(previousEmail))
+        {
+            try
+            {
+                await accountEmail.SendEmailChangedNoticeAsync(user, previousEmail);
+            }
+            catch (EmailDeliveryException ex)
+            {
+                loggerFactory.CreateLogger("CoreApi.Auth")
+                    .LogWarning(ex, "Email changed, but the notice to the previous address failed for {UserId}", user.Id);
+            }
+        }
+
+        return HtmlPage("Email changed", $"Your LetsChat email address is now {shown}.", ok: true);
     }
 
     /// <summary>Wire name for an account's lifecycle status.</summary>

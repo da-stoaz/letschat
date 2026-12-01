@@ -13,6 +13,7 @@ import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { ChangePasswordDialog } from './ChangePasswordDialog'
+import { ChangeEmailDialog } from './ChangeEmailDialog'
 
 const MAX_AVATAR_SIZE_BYTES = 10 * 1024 * 1024
 
@@ -231,6 +232,7 @@ export function AccountTab() {
               <>
                 <span className="truncate">{account.email || 'No email on file'}</span>
                 {account.email && !account.emailConfirmed ? <Badge variant="outline" className="text-[10px]">Unconfirmed</Badge> : null}
+                <ChangeEmailDialog currentEmail={account.email} />
               </>
             ) : (
               <span className="text-xs">{accountError}</span>
@@ -243,7 +245,7 @@ export function AccountTab() {
             <Row label="Status"><Badge variant="outline">{STATUS_LABELS[account.status] ?? account.status}</Badge></Row>
           ) : null}
         </div>
-        <p className="text-xs text-muted-foreground">Only a server admin can change your username or email.</p>
+        <p className="text-xs text-muted-foreground">Usernames can’t be changed.</p>
       </section>
 
       <section className="space-y-2">

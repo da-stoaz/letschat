@@ -47,6 +47,17 @@ Accounts awaiting approval return to email confirmation; active, disabled and
 rejected accounts retain their status. If delivery fails after saving, the UI
 reports that the address changed and offers another send attempt.
 
+Signed-in users change their own address through `POST /auth/change-email`
+with `sessionToken`, `currentPassword`, and `newEmail`. It verifies the
+password with lockout, rejects addresses another account uses, shares the
+per-account mail budget, and changes nothing yet: it mails a link to the new
+address. `GET /auth/confirm-email-change` applies the change only with that
+link's token, which Identity binds to the new address and the security stamp.
+The address is then confirmed, older confirmation and reset links stop working,
+the previous address is notified, and sessions stay valid. Usernames cannot be
+changed: invites and friend requests can name a user, and a freed name could be
+claimed by someone else.
+
 The service also synchronizes account access state and selected instance
 settings into the SpacetimeDB module. Chat messages, memberships, and reducer
 authorization remain owned by `server/`, not this service.
