@@ -6,6 +6,7 @@ import { useNavigate } from 'react-router-dom'
 import { QRCodeSVG } from 'qrcode.react'
 import { buildJoinLink, hostLabel, useServerConfigStore, type ServerConfig } from '../../stores/serverConfigStore'
 import { useConnectionStore, type ConnectionStatus } from '../../stores/connectionStore'
+import { useSelfStore } from '../../stores/selfStore'
 import { isHostedWebBuild } from '../../lib/tauri'
 import { cn } from '../../lib/utils'
 import { Button } from '@/components/ui/button'
@@ -37,6 +38,8 @@ export function ConnectionTab() {
   const forgetHost = useServerConfigStore((s) => s.forgetHost)
   const status = useConnectionStore((s) => s.status)
   const identity = useConnectionStore((s) => s.identity)
+  // On the sign-in screen the socket state says nothing useful, and sharing waits until you're in.
+  const signedIn = useSelfStore((s) => s.user !== null)
   const navigate = useNavigate()
   const [showQr, setShowQr] = useState(false)
   const [adding, setAdding] = useState(false)
@@ -61,10 +64,12 @@ export function ConnectionTab() {
             <div className="flex items-center gap-3">
               <ServerIcon className="size-4 shrink-0 text-muted-foreground" />
               <p className="min-w-0 flex-1 truncate font-medium">{host}</p>
-              <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
-                <span className={cn('size-2 rounded-full', STATUS[status].dot)} />
-                {STATUS[status].label}
-              </span>
+              {signedIn ? (
+                <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+                  <span className={cn('size-2 rounded-full', STATUS[status].dot)} />
+                  {STATUS[status].label}
+                </span>
+              ) : null}
             </div>
             {/* Nobody needs these until something is broken, and then they are
               the first thing an operator asks for. */}
@@ -141,7 +146,7 @@ export function ConnectionTab() {
         ) : null}
       </section>
 
-      <section className="space-y-2">
+      {signedIn ? <section className="space-y-2">
         <h2 className="text-sm font-medium">Share this server</h2>
         <p className="text-xs text-muted-foreground">
           Opening this link sets up LetsChat on {host} for someone new. To bring them into a space, send a space invite instead.
@@ -158,7 +163,7 @@ export function ConnectionTab() {
             <QRCodeSVG value={joinLink} size={160} />
           </div>
         ) : null}
-      </section>
+      </section> : null}
     </div>
   )
 }
