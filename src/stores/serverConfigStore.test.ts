@@ -53,6 +53,34 @@ describe('serverConfigStore known hosts', () => {
     expect(localStorage.getItem(AUTH_SESSION_KEY)).toBeNull()
   })
 
+  it('restores the sign-in of a saved host when switching back to it', () => {
+    useServerConfigStore.getState().setConfig(hostA)
+    localStorage.setItem(AUTH_SESSION_KEY, 'token-for-a')
+    localStorage.setItem('spacetimedb.auth_token', 'db-for-a')
+
+    useServerConfigStore.getState().setConfig(hostB)
+    expect(localStorage.getItem(AUTH_SESSION_KEY)).toBeNull()
+    expect(localStorage.getItem('spacetimedb.auth_token')).toBeNull()
+    localStorage.setItem(AUTH_SESSION_KEY, 'token-for-b')
+
+    useServerConfigStore.getState().setConfig(hostA)
+    expect(localStorage.getItem(AUTH_SESSION_KEY)).toBe('token-for-a')
+    expect(localStorage.getItem('spacetimedb.auth_token')).toBe('db-for-a')
+
+    useServerConfigStore.getState().setConfig(hostB)
+    expect(localStorage.getItem(AUTH_SESSION_KEY)).toBe('token-for-b')
+  })
+
+  it('drops the parked sign-in of a host that is forgotten', () => {
+    useServerConfigStore.getState().setConfig(hostA)
+    localStorage.setItem(AUTH_SESSION_KEY, 'token-for-a')
+    useServerConfigStore.getState().setConfig(hostB)
+
+    useServerConfigStore.getState().forgetHost(hostA.authServiceUrl)
+    useServerConfigStore.getState().setConfig(hostA)
+    expect(localStorage.getItem(AUTH_SESSION_KEY)).toBeNull()
+  })
+
   it('keeps the session token when the same host is re-set', () => {
     useServerConfigStore.getState().setConfig(hostA)
     localStorage.setItem(AUTH_SESSION_KEY, 'token-for-a')

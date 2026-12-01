@@ -4,12 +4,15 @@ import { CopyButton } from '@/components/CopyButton'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { QRCodeSVG } from 'qrcode.react'
-import { buildJoinLink, hostLabel, useServerConfigStore } from '../../stores/serverConfigStore'
+import { buildJoinLink, hostLabel, useServerConfigStore, type ServerConfig } from '../../stores/serverConfigStore'
 import { useConnectionStore, type ConnectionStatus } from '../../stores/connectionStore'
 import { isHostedWebBuild } from '../../lib/tauri'
 import { cn } from '../../lib/utils'
 import { Button } from '@/components/ui/button'
-import { ChevronRightIcon, PlusIcon, QrCodeIcon, ServerIcon, XIcon } from 'lucide-react'
+import { ChevronRightIcon, GlobeIcon, PlusIcon, QrCodeIcon, ServerIcon, XIcon } from 'lucide-react'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { DiscoverTab } from '../../pages/setup/DiscoverTab'
+import { JoinLinkTab } from '../../pages/setup/JoinLinkTab'
 
 const STATUS: Record<ConnectionStatus, { label: string; dot: string }> = {
   connecting: { label: 'Connecting…', dot: 'bg-amber-400' },
@@ -31,12 +34,12 @@ function DetailRow({ label, value }: { label: string; value: string }) {
 export function ConnectionTab() {
   const config = useServerConfigStore((s) => s.config)
   const knownHosts = useServerConfigStore((s) => s.knownHosts)
-  const clearConfig = useServerConfigStore((s) => s.clearConfig)
   const forgetHost = useServerConfigStore((s) => s.forgetHost)
   const status = useConnectionStore((s) => s.status)
   const identity = useConnectionStore((s) => s.identity)
   const navigate = useNavigate()
   const [showQr, setShowQr] = useState(false)
+  const [adding, setAdding] = useState(false)
 
   if (!config) return null
 
@@ -46,6 +49,8 @@ export function ConnectionTab() {
   const host = hostLabel(config)
   const joinLink = buildJoinLink(config)
   const otherHosts = knownHosts.filter((known) => known.authServiceUrl !== config.authServiceUrl)
+  // Lands on the app when that server still has a sign-in on this device, on sign-in otherwise.
+  const switchTo = (target: ServerConfig) => selectServer(target).then(() => navigate('/auth'))
 
   return (
     <div className="space-y-6">
@@ -91,9 +96,7 @@ export function ConnectionTab() {
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => {
-                  void selectServer(other).then(() => navigate('/auth')).catch(() => {})
-                }}
+                onClick={() => void switchTo(other).catch(() => {})}
               >
                 Switch
               </Button>
@@ -111,22 +114,30 @@ export function ConnectionTab() {
           )) : null}
         </ul>
         {canSwitch ? (
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs text-muted-foreground">Switching signs you out of {host}. Your account there stays.</p>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                cancelServerSelection()
-                clearConfig()
-                navigate('/setup')
-              }}
-            >
-              <PlusIcon className="size-3.5" />
-              Add a server
-            </Button>
-          </div>
+          adding ? (
+            <div className="space-y-3 rounded-lg border border-border/70 p-3">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm font-medium">Add a server</p>
+                <Button type="button" variant="ghost" size="sm" onClick={() => { cancelServerSelection(); setAdding(false) }}>Cancel</Button>
+              </div>
+              <Tabs defaultValue="url">
+                <TabsList className="w-full">
+                  <TabsTrigger value="url" className="flex-1"><GlobeIcon className="size-3.5" />Server URL</TabsTrigger>
+                  <TabsTrigger value="link" className="flex-1"><QrCodeIcon className="size-3.5" />Join link</TabsTrigger>
+                </TabsList>
+                <TabsContent value="url"><DiscoverTab onConnect={switchTo} /></TabsContent>
+                <TabsContent value="link"><JoinLinkTab onConnect={switchTo} /></TabsContent>
+              </Tabs>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs text-muted-foreground">Each server keeps you signed in on this device, so switching back doesn’t need a new sign-in.</p>
+              <Button type="button" variant="ghost" size="sm" onClick={() => setAdding(true)}>
+                <PlusIcon className="size-3.5" />
+                Add a server
+              </Button>
+            </div>
+          )
         ) : null}
       </section>
 

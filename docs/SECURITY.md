@@ -19,7 +19,11 @@ key, role, or claimed file metadata merely because the client supplied it.
 
 Application and SpacetimeDB tokens are currently persisted in webview
 `localStorage`, including desktop builds; they are not protected by an OS
-keychain. Preventing script injection therefore matters directly to credential
+keychain. Sign-ins for saved servers other than the current one are kept there
+too (`letschat.session_vault`), so switching back does not require a new
+sign-in; a server switch swaps them atomically, so a token is only ever sent to
+the server that issued it, and forgetting a server deletes its sign-in.
+Preventing script injection therefore matters directly to credential
 protection:
 
 - The hosted web client ships an enforced CSP (`deploy/web/Caddyfile`). It
