@@ -25,7 +25,7 @@ import { useVoiceSessionStore } from '../../stores/voiceSessionStore'
 import { useVoiceStore } from '../../stores/voiceStore'
 import { VolumeSlider } from '../voice/components/CallVolumeMixer'
 import type { ServerMemberWithUser } from '../../stores/membersStore'
-import { isTimedOut, SpaceMenuContext, type SpaceMenu } from './spaceMenuContext'
+import { isTimedOut, SpaceMenuContext, UserMenuExtrasContext, type SpaceMenu } from './userMenuContext'
 
 const key = (identity: string) => identity.trim().toLowerCase()
 
@@ -105,6 +105,7 @@ function UserMenuBody({ identity, onBlock }: { identity: string; onBlock: () => 
   const accepted = friend?.status === 'Accepted'
   const incoming = friend?.status === 'Pending' && key(friend.requestedBy) === key(identity)
   const space = use(SpaceMenuContext)
+  const extras = use(UserMenuExtrasContext)?.(identity) ?? null
   const member = space?.members.find(m => key(m.userIdentity) === key(identity))
   // UX only: the reducers enforce the same rule (owners act on anyone, moderators on members).
   const canModerate = space !== null && member !== undefined && !isSelf && member.role !== 'Owner'
@@ -146,6 +147,7 @@ function UserMenuBody({ identity, onBlock }: { identity: string; onBlock: () => 
     {isSelf ? null : <>
       {inCall ? <><DropdownMenuSeparator /><VolumeControls identity={identity} /></> : null}
       {canModerate && member && space ? <><DropdownMenuSeparator /><ModerationItems member={member} space={space} /></> : null}
+      {extras ? <><DropdownMenuSeparator />{extras}</> : null}
       <DropdownMenuSeparator />
       {blocked ? (
         <DropdownMenuItem onClick={() => run(reducers.unblockUser(identity), 'Could not unblock.')}><BanIcon />Unblock</DropdownMenuItem>
