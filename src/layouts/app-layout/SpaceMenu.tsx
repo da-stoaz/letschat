@@ -1,12 +1,14 @@
 import type { ReactElement } from 'react'
-import { BellIcon, BellOffIcon, CheckCheckIcon, LogOutIcon, Settings2Icon, UserPlusIcon } from 'lucide-react'
+import { BellIcon, BellOffIcon, CheckCheckIcon, LogOutIcon, PencilIcon, Settings2Icon, UserPlusIcon } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
 import { ContextMenu as ContextMenuPrimitive } from '@base-ui/react/context-menu'
 import { ContextMenu, ContextMenuContent } from '@/components/ui/context-menu'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { useServerRole } from '../../hooks/useServerRole'
-import { canInviteUsers } from '../../lib/permissions'
+import { canInviteUsers, canManageChannels } from '../../lib/permissions'
+import { reducers } from '../../lib/spacetimedb'
 import { useUiStore } from '../../stores/uiStore'
-import type { Server } from '../../types/domain'
+import type { Channel, Server } from '../../types/domain'
 
 export type SpaceAction = 'read' | 'invite' | 'manage' | 'leave'
 
@@ -53,6 +55,42 @@ export function SpaceContextMenu({ server, unread, onAction, children }: {
       <ContextMenuContent className="w-56">
         <p className="truncate px-1.5 py-1 text-xs font-medium text-muted-foreground">{server.name}</p>
         <SpaceMenuItems server={server} unread={unread} onAction={(action) => onAction(server.id, action)} />
+      </ContextMenuContent>
+    </ContextMenu>
+  )
+}
+
+function ChannelMenuItems({ channel }: { channel: Channel }) {
+  const navigate = useNavigate()
+  const role = useServerRole(channel.serverId)
+  const unread = useUiStore((s) => (s.unreadByChannel[channel.id] ?? 0) > 0)
+  const muted = useUiStore((s) => Boolean(s.mutedChannels[channel.id]))
+  const { clearUnread, toggleMutedChannel } = useUiStore.getState()
+  return <>
+    <p className="truncate px-1.5 py-1 text-xs font-medium text-muted-foreground">{channel.name}</p>
+    {unread ? <DropdownMenuItem onClick={() => {
+      clearUnread(channel.id)
+      reducers.markChannelRead(channel.id).catch(() => undefined)
+    }}><CheckCheckIcon />Mark as read</DropdownMenuItem> : null}
+    <DropdownMenuItem onClick={() => toggleMutedChannel(channel.id)}>
+      {muted ? <BellIcon /> : <BellOffIcon />}{muted ? 'Unmute channel' : 'Mute channel'}
+    </DropdownMenuItem>
+    {role && canManageChannels(role) ? <>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem onClick={() => navigate(`/app/${channel.serverId}/manage`, { state: { tab: 'channels' } })}>
+        <PencilIcon />Edit channel
+      </DropdownMenuItem>
+    </> : null}
+  </>
+}
+
+/** Right-click (or long-press) a channel in the sidebar for its menu. */
+export function ChannelContextMenu({ channel, children }: { channel: Channel; children: ReactElement }) {
+  return (
+    <ContextMenu>
+      <ContextMenuPrimitive.Trigger render={children} />
+      <ContextMenuContent className="w-52">
+        <ChannelMenuItems channel={channel} />
       </ContextMenuContent>
     </ContextMenu>
   )

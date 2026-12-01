@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Avatar, AvatarFallback, AvatarGroup, AvatarGroupCount, AvatarImage } from '@/components/ui/avatar'
 import { normalizeIdentity, userInitials } from './helpers'
 import { UserContextMenu } from '../../features/users/UserMenu'
+import { ChannelContextMenu } from './SpaceMenu'
 import { cn } from '../../lib/utils'
 import type { Channel, VoiceParticipant } from '../../types/domain'
 
@@ -35,6 +36,7 @@ export function VoiceChannelButton({
 
   return (
     <div className="flex items-start gap-1">
+      <ChannelContextMenu channel={channel}>
       <Button
         variant={active ? 'secondary' : 'ghost'}
         className="h-auto min-w-0 flex-1 items-start justify-start gap-2 rounded-lg py-2"
@@ -86,6 +88,7 @@ export function VoiceChannelButton({
         </div>
         {channel.moderatorOnly ? <LockIcon className="mt-0.5 size-3.5 shrink-0 opacity-70" /> : null}
       </Button>
+      </ChannelContextMenu>
       <Button
         type="button"
         size="icon-xs"

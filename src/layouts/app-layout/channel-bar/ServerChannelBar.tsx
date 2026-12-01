@@ -9,7 +9,7 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { Separator } from '@/components/ui/separator'
 import { VoiceChannelButton } from '../VoiceChannelButton'
 import { ChannelBarShell } from './ChannelBarShell'
-import { SpaceMenuItems } from '../SpaceMenu'
+import { ChannelContextMenu, SpaceMenuItems } from '../SpaceMenu'
 import type { ServerChannelBarProps } from './types'
 import type { Channel } from '../../../types/domain'
 import { serverInitials } from '../helpers'
@@ -155,6 +155,7 @@ export function ServerChannelBar({
 
               return (
                 <div key={channel.id} className="flex items-center gap-1">
+                  <ChannelContextMenu channel={channel}>
                   <Button
                     variant={activeChannelId === channel.id ? 'secondary' : 'ghost'}
                     className="min-w-0 flex-1 justify-start gap-2 rounded-lg"
@@ -165,6 +166,7 @@ export function ServerChannelBar({
                     {channel.moderatorOnly ? <LockIcon className="ml-auto size-3.5 opacity-70" /> : null}
                     {unread > 0 ? <Badge className="ml-auto">{unread}</Badge> : null}
                   </Button>
+                  </ChannelContextMenu>
                   <Button
                     type="button"
                     size="icon-xs"
