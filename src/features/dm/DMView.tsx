@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { ConnectionState } from 'livekit-client'
 import { PhoneCallIcon, PanelBottomCloseIcon, PanelBottomOpenIcon, ServerIcon, CheckIcon, XIcon } from 'lucide-react'
 import { dmVoiceRoomKey, isCallCancelled, joinLiveKitDmVoice, useLiveKitRoom } from '../../lib/livekit'
@@ -274,6 +274,17 @@ export function DMView({ partnerIdentity }: { partnerIdentity: Identity }) {
       toast.error(message)
     }
   }
+
+  // "Call" from a user menu navigates here with { startCall: true }. The ref
+  // keeps StrictMode's double effect run from starting the call twice.
+  const location = useLocation()
+  const startedCallFor = useRef<string | null>(null)
+  useEffect(() => {
+    if (!(location.state as { startCall?: boolean } | null)?.startCall || startedCallFor.current === location.key) return
+    startedCallFor.current = location.key
+    navigate(location.pathname, { replace: true, state: null })
+    void onPrimaryCallAction()
+  })
 
   useEffect(() => {
     if (messages !== EMPTY_DM_MESSAGES) return

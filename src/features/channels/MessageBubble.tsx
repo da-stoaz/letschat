@@ -13,6 +13,7 @@ import { PresenceDot } from '@/components/user/PresenceDot'
 import { useUserPresentation } from '../../hooks/useUserPresentation'
 import { userInitials } from '../../layouts/app-layout/helpers'
 import { MessageAttachmentList } from '../chat/MessageAttachmentList'
+import { UserMenuButton } from '../users/UserMenu'
 import { composeMessageWithAttachments, parseMessageAttachments } from '../chat/attachmentPayload'
 
 export interface RenderableMessage {
@@ -121,14 +122,16 @@ export function MessageBubble({
   return (
     <article ref={article} className="group/bubble rounded-lg px-3 py-1 transition-colors hover:bg-muted/35">
       <div className="flex items-start gap-3.5">
-        <Avatar className="mt-0.5 size-9 rounded-full">
-          {sender.avatarUrl ? <AvatarImage src={sender.avatarUrl} alt={sender.displayName} /> : null}
-          <AvatarFallback className="rounded-full bg-primary/10 text-xs">{userInitials(sender.displayName)}</AvatarFallback>
-        </Avatar>
+        <UserMenuButton identity={group.senderIdentity} className="mt-0.5 shrink-0 cursor-pointer rounded-full transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-ring data-popup-open:opacity-80">
+          <Avatar className="size-9 rounded-full">
+            {sender.avatarUrl ? <AvatarImage src={sender.avatarUrl} alt={sender.displayName} /> : null}
+            <AvatarFallback className="rounded-full bg-primary/10 text-xs">{userInitials(sender.displayName)}</AvatarFallback>
+          </Avatar>
+        </UserMenuButton>
 
         <div className="min-w-0 flex-1">
           <div className="mb-1.5 flex min-w-0 flex-wrap items-center gap-2">
-            <span className="min-w-0 break-words text-sm font-semibold">{sender.displayName}</span>
+            <UserMenuButton identity={group.senderIdentity} className="min-w-0 cursor-pointer break-words rounded-sm text-left text-sm font-semibold hover:underline focus-visible:outline-2 focus-visible:outline-ring data-popup-open:underline">{sender.displayName}</UserMenuButton>
             <PresenceDot status={sender.status} />
             <span className="text-xs text-muted-foreground">{formatTimestamp(firstMessage.sentAt)}</span>
           </div>

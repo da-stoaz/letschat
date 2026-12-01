@@ -13,7 +13,7 @@ import {
   DropdownMenuSubTrigger,
 } from '@/components/ui/dropdown-menu'
 import { PresenceDot } from '@/components/user/PresenceDot'
-import { ParticipantVolumeMenu } from '../../features/voice/components/ParticipantVolumeMenu'
+import { UserContextMenu } from '../../features/users/UserMenu'
 import { useUserPresentation } from '../../hooks/useUserPresentation'
 import { userInitials } from './helpers'
 import {
@@ -50,6 +50,91 @@ function isTimedOut(member: ServerMemberWithUser): boolean {
   return new Date(member.timeoutUntil).getTime() > Date.now()
 }
 
+type ModerationHandlers = Pick<MemberPanelProps, 'onKick' | 'onBan' | 'onTimeout' | 'onRemoveTimeout' | 'onSetRole' | 'onTransferOwnership'>
+
+/** Moderator actions, shared by the row's "…" menu and its right-click menu. */
+function ModerationItems({
+  member,
+  selfRole,
+  timedOut,
+  onKick,
+  onBan,
+  onTimeout,
+  onRemoveTimeout,
+  onSetRole,
+  onTransferOwnership,
+}: ModerationHandlers & { member: ServerMemberWithUser; selfRole: Role | null; timedOut: boolean }) {
+  return (
+    <>
+        {/* Timeout actions */}
+        {timedOut ? (
+          <DropdownMenuItem onClick={() => onRemoveTimeout(member)}>
+            <TimerOffIcon />
+            Remove timeout
+          </DropdownMenuItem>
+        ) : (
+          <DropdownMenuItem onClick={() => onTimeout(member)}>
+            <ClockIcon />
+            Timeout
+          </DropdownMenuItem>
+        )}
+
+        <DropdownMenuItem
+          onClick={() => onKick(member)}
+          variant="destructive"
+        >
+          <UserMinusIcon />
+          Kick
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onClick={() => onBan(member)}
+          variant="destructive"
+        >
+          <HammerIcon />
+          Ban
+        </DropdownMenuItem>
+
+        {/* Role management (Owner only) */}
+        {selfRole === 'Owner' && member.role !== 'Owner' && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>
+                <ShieldCheckIcon />
+                Set Role
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent>
+                <DropdownMenuItem
+                 
+                  disabled={member.role === 'Member'}
+                  onClick={() => onSetRole(member, 'Member')}
+                >
+                  <ShieldOffIcon />
+                  Member
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                 
+                  disabled={member.role === 'Moderator'}
+                  onClick={() => onSetRole(member, 'Moderator')}
+                >
+                  <ShieldCheckIcon />
+                  Moderator
+                </DropdownMenuItem>
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+            <DropdownMenuItem
+              onClick={() => onTransferOwnership(member)}
+             
+            >
+              <CrownIcon />
+              Transfer Ownership
+            </DropdownMenuItem>
+    </>
+  )}
+    </>
+  )
+}
+
 function MemberRow({
   member,
   selfIdentity,
@@ -84,9 +169,12 @@ function MemberRow({
     !isSelf &&
     (member.role === 'Member' || selfRole === 'Owner')
   const showMenu = canActOnTarget
+  const moderation = showMenu ? <ModerationItems member={member} selfRole={selfRole} timedOut={timedOut}
+    onKick={onKick} onBan={onBan} onTimeout={onTimeout} onRemoveTimeout={onRemoveTimeout}
+    onSetRole={onSetRole} onTransferOwnership={onTransferOwnership} /> : null
 
   return (
-    <ParticipantVolumeMenu identity={member.userIdentity} name={displayName}>
+    <UserContextMenu identity={member.userIdentity} member={member} moderation={moderation}>
     <div
       className={`flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-muted/40 group ${timedOut ? 'opacity-60' : ''}`}
     >
@@ -121,76 +209,12 @@ function MemberRow({
             <p className="px-1.5 py-1 text-xs font-medium text-muted-foreground">{displayName}</p>
             <DropdownMenuSeparator />
 
-            {/* Timeout actions */}
-            {timedOut ? (
-              <DropdownMenuItem onClick={() => onRemoveTimeout(member)} className="text-xs">
-                <TimerOffIcon className="size-3.5" />
-                Remove timeout
-              </DropdownMenuItem>
-            ) : (
-              <DropdownMenuItem onClick={() => onTimeout(member)} className="text-xs">
-                <ClockIcon className="size-3.5" />
-                Timeout
-              </DropdownMenuItem>
-            )}
-
-            <DropdownMenuItem
-              onClick={() => onKick(member)}
-              className="text-xs text-destructive focus:text-destructive"
-            >
-              <UserMinusIcon className="size-3.5" />
-              Kick
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              onClick={() => onBan(member)}
-              className="text-xs text-destructive focus:text-destructive"
-            >
-              <HammerIcon className="size-3.5" />
-              Ban
-            </DropdownMenuItem>
-
-            {/* Role management (Owner only) */}
-            {selfRole === 'Owner' && member.role !== 'Owner' && (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuSub>
-                  <DropdownMenuSubTrigger className="text-xs">
-                    <ShieldCheckIcon className="size-3.5" />
-                    Set Role
-                  </DropdownMenuSubTrigger>
-                  <DropdownMenuSubContent>
-                    <DropdownMenuItem
-                      className="text-xs"
-                      disabled={member.role === 'Member'}
-                      onClick={() => onSetRole(member, 'Member')}
-                    >
-                      <ShieldOffIcon className="size-3.5" />
-                      Member
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      className="text-xs"
-                      disabled={member.role === 'Moderator'}
-                      onClick={() => onSetRole(member, 'Moderator')}
-                    >
-                      <ShieldCheckIcon className="size-3.5" />
-                      Moderator
-                    </DropdownMenuItem>
-                  </DropdownMenuSubContent>
-                </DropdownMenuSub>
-                <DropdownMenuItem
-                  onClick={() => onTransferOwnership(member)}
-                  className="text-xs"
-                >
-                  <CrownIcon className="size-3.5" />
-                  Transfer Ownership
-                </DropdownMenuItem>
-              </>
-            )}
+            {moderation}
           </DropdownMenuContent>
         </DropdownMenu>
       ) : null}
     </div>
-    </ParticipantVolumeMenu>
+    </UserContextMenu>
   )
 }
 

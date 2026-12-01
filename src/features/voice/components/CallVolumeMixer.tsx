@@ -26,7 +26,7 @@ export function MasterVolumeControl() {
   return <VolumeSlider label="Call volume" value={volumePercent(volume)} onChange={setVolume} />
 }
 
-// Per-person levels live on the person: right-click them (ParticipantVolumeMenu).
+// Per-person levels live on the person: right-click them (UserContextMenu).
 export function CallVolumeMixer({ compact = false, className }: { compact?: boolean; className?: string }) {
   return <Popover>
     <PopoverTrigger render={<Button variant="outline" size={compact ? 'icon' : 'default'} className={className} aria-label="Call volume controls" />}>
