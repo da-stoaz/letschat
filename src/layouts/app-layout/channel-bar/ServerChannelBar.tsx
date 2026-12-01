@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
-import { BellIcon, BellOffIcon, ChevronsUpDownIcon, HashIcon, LockIcon, MegaphoneIcon, PlusIcon, ShieldIcon, UserPlusIcon } from 'lucide-react'
-import { canInviteUsers, canManageChannels } from '../../../lib/permissions'
+import { BellIcon, BellOffIcon, ChevronsUpDownIcon, HashIcon, LockIcon, MegaphoneIcon, PlusIcon, ShieldIcon } from 'lucide-react'
+import { canManageChannels } from '../../../lib/permissions'
 import { Badge } from '@/components/ui/badge'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
@@ -52,8 +52,6 @@ export function ServerChannelBar({
   const { status } = callConnection(connectionState, joining)
   const spaceMuted = useUiStore((s) => activeServer !== null && Boolean(s.mutedServers[activeServer.id]))
   const spaceUnread = channels.some((channel) => (unreadByChannel[channel.id] ?? 0) > 0)
-  const canInvite =
-    Boolean(role && activeServer && canInviteUsers(role, activeServer.invitePolicy))
   const channelSections = useMemo(() => {
     const grouped = new Map<string, { key: string; label: string; channels: Channel[] }>()
     for (const channel of channels) {
@@ -88,19 +86,6 @@ export function ServerChannelBar({
     <ChannelBarShell
       header={(
         <div className="flex items-center gap-2">
-          {canInvite ? (
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="outline"
-              className="shrink-0"
-              onClick={() => { if (activeServer) onSpaceAction(activeServer.id, 'invite') }}
-              title="Invite users"
-              aria-label="Invite users"
-            >
-              <UserPlusIcon className="size-4" />
-            </Button>
-          ) : null}
           <DropdownMenu>
             <DropdownMenuTrigger className="inline-flex w-full items-center justify-between rounded-lg border border-border/70 bg-muted/40 px-3 py-2 text-left text-sm font-medium hover:bg-muted/60">
               <span className="flex min-w-0 items-center gap-2">
