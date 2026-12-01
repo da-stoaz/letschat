@@ -2,7 +2,7 @@ import { use, useState, type ReactElement, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Track } from 'livekit-client'
 import { toast } from 'sonner'
-import { BanIcon, CheckIcon, ClockIcon, CrownIcon, HammerIcon, MessageSquareIcon, PhoneIcon, ShieldCheckIcon, TimerOffIcon, UserMinusIcon, UserPlusIcon } from 'lucide-react'
+import { BanIcon, CheckIcon, ClockIcon, CrownIcon, HammerIcon, MessageSquareIcon, PencilIcon, PhoneIcon, ShieldCheckIcon, TimerOffIcon, UserMinusIcon, UserPlusIcon } from 'lucide-react'
 import { ContextMenu as ContextMenuPrimitive } from '@base-ui/react/context-menu'
 import { ContextMenu, ContextMenuContent } from '@/components/ui/context-menu'
 import {
@@ -125,8 +125,10 @@ function UserMenuBody({ identity, onBlock }: { identity: string; onBlock: () => 
         {member ? <p className="truncate text-xs text-muted-foreground">{member.role} · Joined {joined}</p> : null}
       </div>
     </div>
-    {isSelf || blocked ? null : <div className="flex gap-1 px-1 pb-1">
-      {accepted ? <>
+    {blocked ? null : <div className="flex gap-1 px-1 pb-1">
+      {isSelf ? (
+        <DropdownMenuItem className={PRIMARY} onClick={() => navigate('/app/settings')}><PencilIcon />Edit profile</DropdownMenuItem>
+      ) : accepted ? <>
         <DropdownMenuItem className={PRIMARY} onClick={() => navigate(`/app/dm/${identity}`)}><MessageSquareIcon />Message</DropdownMenuItem>
         <DropdownMenuItem className={PRIMARY} onClick={() => navigate(`/app/dm/${identity}`, { state: { startCall: true } })}><PhoneIcon />Call</DropdownMenuItem>
       </> : incoming ? (
@@ -190,9 +192,12 @@ export function UserMenuButton({ identity, className, label, align, children }: 
   identity: string; className?: string; label?: string; align?: 'start' | 'end'; children: ReactNode
 }) {
   const [blocking, setBlocking] = useState(false)
+  const [open, setOpen] = useState(false)
   return <>
-    <DropdownMenu>
-      <DropdownMenuTrigger aria-label={label} className={className}>{children}</DropdownMenuTrigger>
+    <DropdownMenu open={open} onOpenChange={setOpen}>
+      {/* Right-click opens it too, like a member panel row. */}
+      <DropdownMenuTrigger aria-label={label} className={className}
+        onContextMenu={event => { event.preventDefault(); setOpen(true) }}>{children}</DropdownMenuTrigger>
       <DropdownMenuContent align={align} className="w-64" onClick={stop}>
         <UserMenuBody identity={identity} onBlock={() => setBlocking(true)} />
       </DropdownMenuContent>
