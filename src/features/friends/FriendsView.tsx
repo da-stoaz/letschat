@@ -23,6 +23,8 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { PresenceDot } from '@/components/user/PresenceDot'
 import type { Friend, Identity } from '../../types/domain'
 import { ConfirmActionDialog } from '@/components/ConfirmActionDialog'
+import { UserContextMenu } from '../users/UserMenu'
+import { userInitials } from '../../layouts/app-layout/helpers'
 
 type Tab = 'online' | 'all' | 'pending' | 'blocked'
 type PendingAction = 'accept' | 'decline' | 'remove' | 'cancel' | 'unblock'
@@ -55,13 +57,14 @@ function FriendRow({
 }) {
   const presentation = useUserPresentation(identity)
   return (
+    <UserContextMenu identity={identity}>
     <div className="flex items-center justify-between gap-3 rounded-lg border border-transparent px-3 py-2 transition-colors hover:border-border/60 hover:bg-background/60">
       <div className="flex min-w-0 flex-1 items-center gap-3">
         <div className="relative shrink-0">
           <Avatar className="size-9 rounded-full">
             {presentation.avatarUrl ? <AvatarImage src={presentation.avatarUrl} alt={presentation.displayName} /> : null}
             <AvatarFallback className="rounded-full bg-secondary text-xs">
-              {shortIdentity(identity).slice(0, 2).toUpperCase()}
+              {userInitials(presentation.displayName)}
             </AvatarFallback>
           </Avatar>
           <PresenceDot
@@ -76,6 +79,7 @@ function FriendRow({
       </div>
       <div className="flex shrink-0 items-center gap-1.5">{trailing}</div>
     </div>
+    </UserContextMenu>
   )
 }
 
