@@ -29,6 +29,7 @@ import { useServerRailStore, type ServerGroup } from '../../stores/serverRailSto
 import type { RailItem } from '../../stores/serverRailStore'
 import type { Server } from '../../types/domain'
 import { railDropTarget, type RailDropTarget } from './railDropTarget'
+import { UserContextMenu } from '../../features/users/UserMenu'
 
 interface QuickDmContact {
   identity: string
@@ -424,7 +425,10 @@ function RailDirectMessages({
         {quickDmContacts.map((contact) => {
           const unread = dmUnreadByIdentity[normalizeIdentity(contact.identity)] ?? 0
           return (
-            <Tooltip key={contact.identity}>
+            <UserContextMenu key={contact.identity} identity={contact.identity}>
+            {/* A plain wrapper: the tooltip root renders no element to attach the menu to. */}
+            <div>
+            <Tooltip>
               <TooltipTrigger
                 render={
                   <Button
@@ -454,6 +458,8 @@ function RailDirectMessages({
               </TooltipTrigger>
               <TooltipContent side="right">{contact.label}</TooltipContent>
             </Tooltip>
+            </div>
+            </UserContextMenu>
           )
         })}
       </div>
