@@ -7,8 +7,8 @@ import { ContextMenu as ContextMenuPrimitive } from '@base-ui/react/context-menu
 import { ContextMenu, ContextMenuContent } from '@/components/ui/context-menu'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
-import { ConfirmActionDialog } from '@/components/ConfirmActionDialog'
 import { PresenceDot } from '@/components/user/PresenceDot'
+import { ConfirmActionDialog } from '@/components/ConfirmActionDialog'
 import { useUserPresentation } from '../../hooks/useUserPresentation'
 import { userInitials } from '../../layouts/app-layout/helpers'
 import { useLiveKitRoom } from '../../lib/livekit'
@@ -53,6 +53,8 @@ function VolumeControls({ identity }: { identity: string }) {
 }
 
 const STATUS_LABEL = { online: 'Online', away: 'Away', offline: 'Offline' } as const
+/** The person's most-used actions, as buttons right under their name. */
+const PRIMARY = 'flex-1 justify-center bg-secondary py-1.5 font-medium'
 
 function run(action: Promise<unknown>, fallback: string) {
   action.catch(error => toast.error(error instanceof Error ? error.message : fallback))
@@ -72,48 +74,46 @@ function UserMenuBody({ identity, member, moderation, onBlock }: {
   const accepted = friend?.status === 'Accepted'
   const incoming = friend?.status === 'Pending' && key(friend.requestedBy) === key(identity)
 
+  const joined = member ? new Date(member.joinedAt).toLocaleDateString(undefined, { dateStyle: 'medium' }) : null
+
   return <>
     <div className="flex items-center gap-3 p-2">
       <Avatar size="lg" className="rounded-full">
         {user.avatarUrl ? <AvatarImage src={user.avatarUrl} alt={user.displayName} /> : null}
         <AvatarFallback className="rounded-full bg-primary/10">{userInitials(user.displayName)}</AvatarFallback>
+        <PresenceDot status={user.status} className="absolute right-0 bottom-0 size-3 ring-2 ring-popover" />
       </Avatar>
       <div className="min-w-0">
         <p className="truncate text-sm font-semibold">{user.displayName}</p>
-        <p className="truncate text-xs text-muted-foreground">@{user.username}</p>
-        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <PresenceDot status={user.status} />{STATUS_LABEL[user.status]}
-        </p>
+        <p className="truncate text-xs text-muted-foreground">@{user.username} · {STATUS_LABEL[user.status]}</p>
+        {member ? <p className="truncate text-xs text-muted-foreground">{member.role} · Joined {joined}</p> : null}
       </div>
     </div>
-    {member ? <p className="px-2 pb-1.5 text-xs text-muted-foreground">
-      {member.role} · Joined {new Date(member.joinedAt).toLocaleDateString(undefined, { dateStyle: 'medium' })}
-    </p> : null}
+    {isSelf || blocked ? null : <div className="flex gap-1 px-1 pb-1">
+      {accepted ? <>
+        <DropdownMenuItem className={PRIMARY} onClick={() => navigate(`/app/dm/${identity}`)}><MessageSquareIcon />Message</DropdownMenuItem>
+        <DropdownMenuItem className={PRIMARY} onClick={() => navigate(`/app/dm/${identity}`, { state: { startCall: true } })}><PhoneIcon />Call</DropdownMenuItem>
+      </> : incoming ? (
+        <DropdownMenuItem className={PRIMARY} onClick={() => run(reducers.acceptFriendRequest(identity), 'Could not accept the request.')}>
+          <CheckIcon />Accept friend request
+        </DropdownMenuItem>
+      ) : friend ? (
+        <DropdownMenuItem className={PRIMARY} disabled><UserPlusIcon />Friend request sent</DropdownMenuItem>
+      ) : (
+        <DropdownMenuItem className={PRIMARY} onClick={() => run(reducers.sendFriendRequest(identity), 'Could not send the request.')}>
+          <UserPlusIcon />Add friend
+        </DropdownMenuItem>
+      )}
+    </div>}
     {isSelf ? null : <>
       {inCall ? <><DropdownMenuSeparator /><VolumeControls identity={identity} /></> : null}
+      {moderation ? <><DropdownMenuSeparator />{moderation}</> : null}
       <DropdownMenuSeparator />
       {blocked ? (
-        <DropdownMenuItem onClick={() => run(reducers.unblockUser(identity), 'Could not unblock.')}>
-          <BanIcon />Unblock
-        </DropdownMenuItem>
-      ) : <>
-        {accepted ? <>
-          <DropdownMenuItem onClick={() => navigate(`/app/dm/${identity}`)}><MessageSquareIcon />Send message</DropdownMenuItem>
-          <DropdownMenuItem onClick={() => navigate(`/app/dm/${identity}`, { state: { startCall: true } })}><PhoneIcon />Call</DropdownMenuItem>
-        </> : incoming ? (
-          <DropdownMenuItem onClick={() => run(reducers.acceptFriendRequest(identity), 'Could not accept the request.')}>
-            <CheckIcon />Accept friend request
-          </DropdownMenuItem>
-        ) : friend ? (
-          <DropdownMenuItem disabled><UserPlusIcon />Friend request sent</DropdownMenuItem>
-        ) : (
-          <DropdownMenuItem onClick={() => run(reducers.sendFriendRequest(identity), 'Could not send the request.')}>
-            <UserPlusIcon />Add friend
-          </DropdownMenuItem>
-        )}
+        <DropdownMenuItem onClick={() => run(reducers.unblockUser(identity), 'Could not unblock.')}><BanIcon />Unblock</DropdownMenuItem>
+      ) : (
         <DropdownMenuItem variant="destructive" onClick={onBlock}><BanIcon />Block</DropdownMenuItem>
-      </>}
-      {moderation ? <><DropdownMenuSeparator />{moderation}</> : null}
+      )}
     </>}
   </>
 }
@@ -156,14 +156,16 @@ export function UserContextMenu({ identity, member, moderation, children }: User
   </>
 }
 
-/** The same menu on a plain click, for inline mentions such as a message author. */
-export function UserMenuButton({ identity, className, children }: { identity: string; className?: string; children: ReactNode }) {
+/** The same menu on a plain click: a message author, or a row's "…" button. */
+export function UserMenuButton({ identity, member, moderation, className, label, align, children }: UserMenuProps & {
+  identity: string; className?: string; label?: string; align?: 'start' | 'end'; children: ReactNode
+}) {
   const [blocking, setBlocking] = useState(false)
   return <>
     <DropdownMenu>
-      <DropdownMenuTrigger className={className}>{children}</DropdownMenuTrigger>
-      <DropdownMenuContent className="w-64" onClick={stop}>
-        <UserMenuBody identity={identity} onBlock={() => setBlocking(true)} />
+      <DropdownMenuTrigger aria-label={label} className={className}>{children}</DropdownMenuTrigger>
+      <DropdownMenuContent align={align} className="w-64" onClick={stop}>
+        <UserMenuBody identity={identity} member={member} moderation={moderation} onBlock={() => setBlocking(true)} />
       </DropdownMenuContent>
     </DropdownMenu>
     {blocking ? <BlockDialog identity={identity} onClose={() => setBlocking(false)} /> : null}

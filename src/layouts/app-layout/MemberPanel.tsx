@@ -3,21 +3,21 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import {
-  DropdownMenu,
-  DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
-  DropdownMenuTrigger,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
 } from '@/components/ui/dropdown-menu'
 import { PresenceDot } from '@/components/user/PresenceDot'
-import { UserContextMenu } from '../../features/users/UserMenu'
+import { UserContextMenu, UserMenuButton } from '../../features/users/UserMenu'
 import { useUserPresentation } from '../../hooks/useUserPresentation'
 import { userInitials } from './helpers'
 import {
-  ShieldOffIcon,
   ShieldCheckIcon,
   UserMinusIcon,
   HammerIcon,
@@ -65,73 +65,29 @@ function ModerationItems({
   onTransferOwnership,
 }: ModerationHandlers & { member: ServerMemberWithUser; selfRole: Role | null; timedOut: boolean }) {
   return (
-    <>
-        {/* Timeout actions */}
-        {timedOut ? (
-          <DropdownMenuItem onClick={() => onRemoveTimeout(member)}>
-            <TimerOffIcon />
-            Remove timeout
-          </DropdownMenuItem>
-        ) : (
-          <DropdownMenuItem onClick={() => onTimeout(member)}>
-            <ClockIcon />
-            Timeout
-          </DropdownMenuItem>
-        )}
-
-        <DropdownMenuItem
-          onClick={() => onKick(member)}
-          variant="destructive"
-        >
-          <UserMinusIcon />
-          Kick
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          onClick={() => onBan(member)}
-          variant="destructive"
-        >
-          <HammerIcon />
-          Ban
-        </DropdownMenuItem>
-
-        {/* Role management (Owner only) */}
-        {selfRole === 'Owner' && member.role !== 'Owner' && (
-          <>
+    <DropdownMenuGroup>
+      <DropdownMenuLabel>Moderation</DropdownMenuLabel>
+      {timedOut ? (
+        <DropdownMenuItem onClick={() => onRemoveTimeout(member)}><TimerOffIcon />Remove timeout</DropdownMenuItem>
+      ) : (
+        <DropdownMenuItem onClick={() => onTimeout(member)}><ClockIcon />Timeout</DropdownMenuItem>
+      )}
+      <DropdownMenuItem variant="destructive" onClick={() => onKick(member)}><UserMinusIcon />Kick</DropdownMenuItem>
+      <DropdownMenuItem variant="destructive" onClick={() => onBan(member)}><HammerIcon />Ban</DropdownMenuItem>
+      {selfRole === 'Owner' && member.role !== 'Owner' ? (
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger><ShieldCheckIcon />Role</DropdownMenuSubTrigger>
+          <DropdownMenuSubContent className="w-48">
+            <DropdownMenuRadioGroup value={member.role} onValueChange={(role: 'Member' | 'Moderator') => onSetRole(member, role)}>
+              <DropdownMenuRadioItem closeOnClick value="Member">Member</DropdownMenuRadioItem>
+              <DropdownMenuRadioItem closeOnClick value="Moderator">Moderator</DropdownMenuRadioItem>
+            </DropdownMenuRadioGroup>
             <DropdownMenuSeparator />
-            <DropdownMenuSub>
-              <DropdownMenuSubTrigger>
-                <ShieldCheckIcon />
-                Set Role
-              </DropdownMenuSubTrigger>
-              <DropdownMenuSubContent>
-                <DropdownMenuItem
-                 
-                  disabled={member.role === 'Member'}
-                  onClick={() => onSetRole(member, 'Member')}
-                >
-                  <ShieldOffIcon />
-                  Member
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                 
-                  disabled={member.role === 'Moderator'}
-                  onClick={() => onSetRole(member, 'Moderator')}
-                >
-                  <ShieldCheckIcon />
-                  Moderator
-                </DropdownMenuItem>
-              </DropdownMenuSubContent>
-            </DropdownMenuSub>
-            <DropdownMenuItem
-              onClick={() => onTransferOwnership(member)}
-             
-            >
-              <CrownIcon />
-              Transfer Ownership
-            </DropdownMenuItem>
-    </>
-  )}
-    </>
+            <DropdownMenuItem onClick={() => onTransferOwnership(member)}><CrownIcon />Transfer ownership</DropdownMenuItem>
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+      ) : null}
+    </DropdownMenuGroup>
   )
 }
 
@@ -168,8 +124,7 @@ function MemberRow({
     canManage &&
     !isSelf &&
     (member.role === 'Member' || selfRole === 'Owner')
-  const showMenu = canActOnTarget
-  const moderation = showMenu ? <ModerationItems member={member} selfRole={selfRole} timedOut={timedOut}
+  const moderation = canActOnTarget ? <ModerationItems member={member} selfRole={selfRole} timedOut={timedOut}
     onKick={onKick} onBan={onBan} onTimeout={onTimeout} onRemoveTimeout={onRemoveTimeout}
     onSetRole={onSetRole} onTransferOwnership={onTransferOwnership} /> : null
 
@@ -196,23 +151,18 @@ function MemberRow({
       </div>
       {isSelf ? (
         <Badge variant="outline" className="text-[10px]">You</Badge>
-      ) : showMenu ? (
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            aria-label={`Actions for ${displayName}`}
-            className="touch-visible size-6 rounded flex items-center justify-center opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 hover:bg-muted transition-opacity"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <MoreHorizontalIcon className="size-3.5 text-muted-foreground" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-48">
-            <p className="px-1.5 py-1 text-xs font-medium text-muted-foreground">{displayName}</p>
-            <DropdownMenuSeparator />
-
-            {moderation}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      ) : null}
+      ) : (
+        <UserMenuButton
+          identity={member.userIdentity}
+          member={member}
+          moderation={moderation}
+          align="end"
+          label={`Actions for ${displayName}`}
+          className="touch-visible size-6 rounded flex items-center justify-center opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 data-popup-open:opacity-100 hover:bg-muted transition-opacity"
+        >
+          <MoreHorizontalIcon className="size-3.5 text-muted-foreground" />
+        </UserMenuButton>
+      )}
     </div>
     </UserContextMenu>
   )
