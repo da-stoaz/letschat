@@ -2,7 +2,7 @@ import { use, useState, type ReactElement, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Track } from 'livekit-client'
 import { toast } from 'sonner'
-import { BanIcon, CheckIcon, ClockIcon, CrownIcon, HammerIcon, MessageSquareIcon, PencilIcon, PhoneIcon, ShieldCheckIcon, TimerOffIcon, UserMinusIcon, UserPlusIcon } from 'lucide-react'
+import { BanIcon, BellIcon, BellOffIcon, CheckIcon, ClockIcon, CrownIcon, HammerIcon, MessageSquareIcon, PencilIcon, PhoneIcon, ShieldCheckIcon, TimerOffIcon, UserMinusIcon, UserPlusIcon } from 'lucide-react'
 import { ContextMenu as ContextMenuPrimitive } from '@base-ui/react/context-menu'
 import { ContextMenu, ContextMenuContent } from '@/components/ui/context-menu'
 import {
@@ -21,6 +21,7 @@ import { useConnectionStore } from '../../stores/connectionStore'
 import { useDmVoiceSessionStore } from '../../stores/dmVoiceSessionStore'
 import { isBlockedBy, useFriendsStore } from '../../stores/friendsStore'
 import { useGroupStore } from '../../stores/groupStore'
+import { useUiStore } from '../../stores/uiStore'
 import { useVoiceSessionStore } from '../../stores/voiceSessionStore'
 import { useVoiceStore } from '../../stores/voiceStore'
 import { VolumeSlider } from '../voice/components/CallVolumeMixer'
@@ -101,6 +102,8 @@ function UserMenuBody({ identity, onBlock }: { identity: string; onBlock: () => 
   const friend = useFriendsStore(s => s.friends.find(f => key(f.userA) === key(identity) || key(f.userB) === key(identity)))
   const blocked = useFriendsStore(s => isBlockedBy(s.blocked, identity))
   const inCall = useInMyCall(identity)
+  const muted = useUiStore(s => Boolean(s.mutedUsers[key(identity)]))
+  const toggleMutedUser = useUiStore(s => s.toggleMutedUser)
   const isSelf = self !== null && key(self) === key(identity)
   const accepted = friend?.status === 'Accepted'
   const incoming = friend?.status === 'Pending' && key(friend.requestedBy) === key(identity)
@@ -149,6 +152,10 @@ function UserMenuBody({ identity, onBlock }: { identity: string; onBlock: () => 
       {canModerate && member && space ? <><DropdownMenuSeparator /><ModerationItems member={member} space={space} /></> : null}
       {extras ? <><DropdownMenuSeparator />{extras}</> : null}
       <DropdownMenuSeparator />
+      {/* Silences every notification from them: channel messages, DMs and call rings. */}
+      <DropdownMenuItem onClick={() => toggleMutedUser(key(identity))}>
+        {muted ? <BellIcon /> : <BellOffIcon />}{muted ? 'Unmute notifications' : 'Mute notifications'}
+      </DropdownMenuItem>
       {blocked ? (
         <DropdownMenuItem onClick={() => run(reducers.unblockUser(identity), 'Could not unblock.')}><BanIcon />Unblock</DropdownMenuItem>
       ) : (
