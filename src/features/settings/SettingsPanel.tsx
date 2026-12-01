@@ -17,7 +17,7 @@ export function SettingsPanel() {
           <TabsTrigger value="account" className="flex-1">Account</TabsTrigger>
           <TabsTrigger value="connection" className="flex-1">Connection</TabsTrigger>
           <TabsTrigger value="notifications" className="flex-1">Notifications</TabsTrigger>
-          <TabsTrigger value="audio" className="flex-1">Audio</TabsTrigger>
+          <TabsTrigger value="audio" className="flex-1">Voice &amp; video</TabsTrigger>
         </TabsList>
 
         <TabsContent value="account" keepMounted>

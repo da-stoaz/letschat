@@ -94,19 +94,41 @@ function ModerationItems({ member, space }: { member: ServerMemberWithUser; spac
   )
 }
 
+/** The most-used action for this person: edit yourself, message/call a friend, or befriend. */
+function PrimaryActions({ identity, isSelf }: { identity: string; isSelf: boolean }) {
+  const navigate = useNavigate()
+  const friend = useFriendsStore(s => s.friends.find(f => key(f.userA) === key(identity) || key(f.userB) === key(identity)))
+  let actions: React.ReactNode
+  if (isSelf) {
+    actions = <DropdownMenuItem className={PRIMARY} onClick={() => navigate('/app/settings')}><PencilIcon />Edit profile</DropdownMenuItem>
+  } else if (friend?.status === 'Accepted') {
+    actions = <>
+      <DropdownMenuItem className={PRIMARY} onClick={() => navigate(`/app/dm/${identity}`)}><MessageSquareIcon />Message</DropdownMenuItem>
+      <DropdownMenuItem className={PRIMARY} onClick={() => navigate(`/app/dm/${identity}`, { state: { startCall: true } })}><PhoneIcon />Call</DropdownMenuItem>
+    </>
+  } else if (friend && key(friend.requestedBy) === key(identity)) {
+    actions = <DropdownMenuItem className={PRIMARY} onClick={() => run(reducers.acceptFriendRequest(identity), 'Could not accept the request.')}>
+      <CheckIcon />Accept friend request
+    </DropdownMenuItem>
+  } else if (friend) {
+    actions = <DropdownMenuItem className={PRIMARY} disabled><UserPlusIcon />Friend request sent</DropdownMenuItem>
+  } else {
+    actions = <DropdownMenuItem className={PRIMARY} onClick={() => run(reducers.sendFriendRequest(identity), 'Could not send the request.')}>
+      <UserPlusIcon />Add friend
+    </DropdownMenuItem>
+  }
+  return <div className="flex gap-1 px-1 pb-1">{actions}</div>
+}
+
 /** Mounted only while the menu is open, so closed menus cost no store subscriptions. */
 function UserMenuBody({ identity, onBlock }: { identity: string; onBlock: () => void }) {
-  const navigate = useNavigate()
   const user = useUserPresentation(identity)
   const self = useConnectionStore(s => s.identity)
-  const friend = useFriendsStore(s => s.friends.find(f => key(f.userA) === key(identity) || key(f.userB) === key(identity)))
   const blocked = useFriendsStore(s => isBlockedBy(s.blocked, identity))
   const inCall = useInMyCall(identity)
   const muted = useUiStore(s => Boolean(s.mutedUsers[key(identity)]))
   const toggleMutedUser = useUiStore(s => s.toggleMutedUser)
   const isSelf = self !== null && key(self) === key(identity)
-  const accepted = friend?.status === 'Accepted'
-  const incoming = friend?.status === 'Pending' && key(friend.requestedBy) === key(identity)
   const space = use(SpaceMenuContext)
   const extras = use(UserMenuExtrasContext)?.(identity) ?? null
   const member = space?.members.find(m => key(m.userIdentity) === key(identity))
@@ -129,24 +151,7 @@ function UserMenuBody({ identity, onBlock }: { identity: string; onBlock: () => 
         {member ? <p className="truncate text-xs text-muted-foreground">{member.role} · Joined {joined}</p> : null}
       </div>
     </div>
-    {blocked ? null : <div className="flex gap-1 px-1 pb-1">
-      {isSelf ? (
-        <DropdownMenuItem className={PRIMARY} onClick={() => navigate('/app/settings')}><PencilIcon />Edit profile</DropdownMenuItem>
-      ) : accepted ? <>
-        <DropdownMenuItem className={PRIMARY} onClick={() => navigate(`/app/dm/${identity}`)}><MessageSquareIcon />Message</DropdownMenuItem>
-        <DropdownMenuItem className={PRIMARY} onClick={() => navigate(`/app/dm/${identity}`, { state: { startCall: true } })}><PhoneIcon />Call</DropdownMenuItem>
-      </> : incoming ? (
-        <DropdownMenuItem className={PRIMARY} onClick={() => run(reducers.acceptFriendRequest(identity), 'Could not accept the request.')}>
-          <CheckIcon />Accept friend request
-        </DropdownMenuItem>
-      ) : friend ? (
-        <DropdownMenuItem className={PRIMARY} disabled><UserPlusIcon />Friend request sent</DropdownMenuItem>
-      ) : (
-        <DropdownMenuItem className={PRIMARY} onClick={() => run(reducers.sendFriendRequest(identity), 'Could not send the request.')}>
-          <UserPlusIcon />Add friend
-        </DropdownMenuItem>
-      )}
-    </div>}
+    {blocked ? null : <PrimaryActions identity={identity} isSelf={isSelf} />}
     {isSelf ? null : <>
       {inCall ? <><DropdownMenuSeparator /><VolumeControls identity={identity} /></> : null}
       {canModerate && member && space ? <><DropdownMenuSeparator /><ModerationItems member={member} space={space} /></> : null}
