@@ -83,7 +83,7 @@ export function LayoutModals({
       </Dialog>
 
       <Dialog open={showInvite && !!activeServerId} onOpenChange={setShowInvite}>
-        <DialogContent className="flex max-h-[90vh] max-w-2xl flex-col overflow-hidden">
+        <DialogContent className="flex max-h-[90vh] flex-col overflow-y-auto sm:max-w-lg">
           {activeServerId ? <InviteModal serverId={activeServerId} onClose={() => setShowInvite(false)} /> : null}
         </DialogContent>
       </Dialog>
