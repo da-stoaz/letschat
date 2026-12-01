@@ -196,11 +196,11 @@
       transform: translateY(-50%);
     }
     button:not([role='switch']), [role='menuitem'], [role='tab'],
-    [data-slot='dropdown-menu-trigger'], [data-slot='call-device-select'] {
+    [data-slot='dropdown-menu-trigger'] {
       min-height: 44px;
       min-width: 44px;
     }
-    [data-slot='input'], [data-slot='textarea'], [data-slot='call-device-select'] { font-size: 1rem; }
+    [data-slot='input'], [data-slot='textarea'] { font-size: 1rem; }
     [data-slot='input'] { min-height: 44px; }
     .touch-visible { opacity: 1; }
     .message-content { font-size: 1rem; line-height: 1.5; }

@@ -12,6 +12,7 @@ import { NoiseFilterToggle } from './NoiseFilterToggle'
 import { ScreenShareMenu } from './ScreenShareMenu'
 import { CallVolumeMixer } from './CallVolumeMixer'
 import { CallError } from './CallError'
+import { DeviceSelect } from './DeviceSelect'
 
 type Devices = Record<DeviceKind, { deviceId: string; label: string }[]>
 const kinds: DeviceKind[] = ['audioinput', 'audiooutput', 'videoinput']
@@ -71,10 +72,7 @@ export function CallOptions({ call, open, onOpenChange, inline = false, collapse
               <span>{labels[kind]}</span>
               {kind === 'audiooutput' && !canChooseOutput ? <span className="flex h-8 items-center rounded-lg border px-2.5 text-sm text-muted-foreground">System output</span>
                 : kind === 'videoinput' && call.cameraUnavailable ? <span className="flex h-8 items-center rounded-lg border border-dashed px-2.5 text-sm text-muted-foreground">No camera</span>
-                : <select data-slot="call-device-select" className="h-8 w-full min-w-0 truncate rounded-lg border bg-background px-2.5 text-sm outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground/70" value={selected[kind] ?? 'default'} disabled={!call.joined || changing || devices[kind].length === 0} onChange={(event) => void selectDevice(kind, event.target.value)}>
-                {!devices[kind].some((device) => device.deviceId === 'default') ? <option value="default">System default</option> : null}
-                {devices[kind].map((device) => <option key={device.deviceId} value={device.deviceId}>{device.label}</option>)}
-              </select>}
+                : <DeviceSelect devices={devices[kind]} value={selected[kind]} disabled={!call.joined || changing || devices[kind].length === 0} onChange={(deviceId) => void selectDevice(kind, deviceId)} />}
             </label>
           ))}
           </div>

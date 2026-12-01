@@ -6,6 +6,7 @@ import { listLivekitDevices } from '../../lib/livekit'
 import { useMediaDeviceStore } from '../../stores/mediaDeviceStore'
 import { NoiseFilterSettings } from '../voice/components/NoiseFilterSettings'
 import { MasterVolumeControl } from '../voice/components/CallVolumeMixer'
+import { DeviceSelect } from '../voice/components/DeviceSelect'
 import { useActiveCall } from '../voice/hooks/useActiveCall'
 import { switchCallDevice, type DeviceKind } from '../voice/switchCallDevice'
 
@@ -104,7 +105,7 @@ function CameraPreview({ deviceId, onOpened }: { deviceId: string | null; onOpen
   }, [deviceId, onOpened])
 
   if (error) return <p role="alert" className="text-xs text-destructive">{error}</p>
-  return <video ref={video} autoPlay muted playsInline className="aspect-video w-full max-w-xs -scale-x-100 rounded-lg bg-black object-cover" />
+  return <video ref={video} autoPlay muted playsInline className="aspect-video w-full max-w-lg -scale-x-100 rounded-lg bg-black object-cover" />
 }
 
 function DeviceRow({ kind, devices, selected, disabled, onSelect, children }: {
@@ -124,16 +125,7 @@ function DeviceRow({ kind, devices, selected, disabled, onSelect, children }: {
         {kind === 'audiooutput' && !canChooseOutput ? (
           <span className="text-sm text-muted-foreground">Follows your system’s output device</span>
         ) : (
-          <select
-            id={id}
-            className="h-8 w-full min-w-0 truncate rounded-lg border bg-background px-2.5 text-sm outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground/70 sm:w-72"
-            value={selected ?? 'default'}
-            disabled={disabled}
-            onChange={(event) => onSelect(event.target.value)}
-          >
-            {!devices.some((device) => device.deviceId === 'default') ? <option value="default">System default</option> : null}
-            {devices.map((device) => <option key={device.deviceId} value={device.deviceId}>{device.label}</option>)}
-          </select>
+          <DeviceSelect id={id} className="sm:w-72" devices={devices} value={selected} disabled={disabled} onChange={onSelect} />
         )}
       </div>
       {children}
