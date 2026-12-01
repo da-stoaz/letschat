@@ -419,6 +419,19 @@ export async function authServiceChangePassword(payload: {
   )
 }
 
+/**
+ * Starts an email change: the server mails a link to the new address and only
+ * switches once it is opened. The current address keeps working until then.
+ */
+export async function authServiceChangeEmail(payload: { currentPassword: string; newEmail: string }): Promise<void> {
+  const sessionToken = getStoredAuthSessionToken()
+  if (!sessionToken) throw new Error('No active sign-in session found.')
+  await postJson<void, { sessionToken: AuthFrameworkToken; currentPassword: string; newEmail: string }>(
+    '/auth/change-email',
+    { sessionToken, ...payload },
+  )
+}
+
 export interface AccountDetails {
   username: string
   displayName: string

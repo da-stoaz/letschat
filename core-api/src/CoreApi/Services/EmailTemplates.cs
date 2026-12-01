@@ -84,6 +84,51 @@ public static class EmailTemplates
         return (subject, body);
     }
 
+    public static (string Subject, string HtmlBody) EmailChangeConfirmation(
+        string displayName, string newEmail, string confirmUrl)
+    {
+        const string subject = "Confirm your new LetsChat email address";
+        var body = Layout(
+            "Confirm your new email address",
+            $"""
+             <p style="margin:0 0 16px 0;">Hi {Escape(displayName)},</p>
+             <p style="margin:0 0 8px 0;">
+               You asked to use <strong>{Escape(newEmail)}</strong> for your
+               LetsChat account. Tap the button below to confirm it.
+             </p>
+             {Button("Confirm new address", confirmUrl)}
+             <p style="margin:0 0 4px 0;font-size:13px;color:#6b7280;">
+               Button not working? Paste this link into your browser:
+             </p>
+             <p style="margin:0;font-size:13px;word-break:break-all;">
+               <a href="{Escape(confirmUrl)}" style="color:#4f46e5;text-decoration:underline;">{Escape(confirmUrl)}</a>
+             </p>
+             <p style="margin:24px 0 0 0;font-size:13px;color:#6b7280;">
+               Didn't ask for this? You can safely ignore this email — your
+               account keeps its current address.
+             </p>
+             """);
+        return (subject, body);
+    }
+
+    public static (string Subject, string HtmlBody) EmailChangedNotice(string displayName, string newEmail)
+    {
+        const string subject = "Your LetsChat email address was changed";
+        var body = Layout(
+            "Your email address was changed",
+            $"""
+             <p style="margin:0 0 16px 0;">Hi {Escape(displayName)},</p>
+             <p style="margin:0 0 8px 0;">
+               Your LetsChat account now uses <strong>{Escape(newEmail)}</strong>.
+               Account emails, like password resets, go there from now on.
+             </p>
+             <p style="margin:24px 0 0 0;font-size:13px;color:#6b7280;">
+               Wasn't you? Contact your server administrator right away.
+             </p>
+             """);
+        return (subject, body);
+    }
+
     public static (string Subject, string HtmlBody) ExistingAccount(string displayName, string username)
     {
         const string subject = "You already have a LetsChat account";

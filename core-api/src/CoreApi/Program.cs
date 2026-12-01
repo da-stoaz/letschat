@@ -208,7 +208,8 @@ builder.Services.AddRateLimiter(rateLimiter =>
         PartitionedRateLimiter.Create<HttpContext, string>(context =>
             HttpMethods.IsPost(context.Request.Method) && context.Request.Path.Value is
                 "/auth/login" or "/auth/register" or "/auth/link" or "/auth/change-password" or
-                "/auth/reset-password" or "/auth/correct-registration-email" or "/admin/login"
+                "/auth/change-email" or "/auth/reset-password" or "/auth/correct-registration-email" or
+                "/admin/login"
                 ? RateLimitPartition.GetConcurrencyLimiter("password-work",
                     _ => new ConcurrencyLimiterOptions { PermitLimit = 4, QueueLimit = 0 })
                 : RateLimitPartition.GetNoLimiter("other")));

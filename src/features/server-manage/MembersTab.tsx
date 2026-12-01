@@ -12,46 +12,26 @@ import {
   ArrowDownIcon,
   ArrowUpIcon,
   ChevronsUpDownIcon,
-  ClockIcon,
-  CrownIcon,
-  HammerIcon,
   ListXIcon,
   MoreHorizontalIcon,
-  ShieldCheckIcon,
-  ShieldOffIcon,
-  TimerOffIcon,
-  UserMinusIcon,
 } from 'lucide-react'
-import { reducers } from '../../lib/spacetimedb'
 import { cn } from '../../lib/utils'
 import type { ServerMemberWithUser } from '../../stores/membersStore'
 import type { Role } from '../../types/domain'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatMemberSince, hasActiveTimeout, matchesSearch, memberLabel, memberUsername, roleBadgeClassName } from './helpers'
 import { ListSearchInput } from './ListSearchInput'
 import type { MemberActionModal } from './types'
+import { UserContextMenu, UserMenuButton } from '../users/UserMenu'
 
 type MembersTabProps = {
-  role: 'Owner' | 'Moderator'
-  serverId: number
   sortedMembers: ServerMemberWithUser[]
   selfIdentity: string | null
   canModerateMembers: boolean
-  isOwner: boolean
   onSetMemberAction: (action: MemberActionModal) => void
 }
 
@@ -91,12 +71,9 @@ function SortHeader({
 }
 
 export function MembersTab({
-  role,
-  serverId,
   sortedMembers,
   selfIdentity,
   canModerateMembers,
-  isOwner,
   onSetMemberAction,
 }: MembersTabProps) {
   const [sorting, setSorting] = useState<SortingState>([{ id: 'role', desc: false }])
@@ -149,81 +126,23 @@ export function MembersTab({
         header: () => <span className="text-muted-foreground">Actions</span>,
         cell: ({ row }) => {
           const member = row.original
-          const isSelf = normalizedSelf !== null && normalizedSelf === member.userIdentity.toLowerCase()
-          const timedOut = hasActiveTimeout(member)
-          const canActOnTarget = canModerateMembers && !isSelf && (member.role === 'Member' || role === 'Owner')
-          if (!canActOnTarget) return <span className="text-xs text-muted-foreground">—</span>
-
+          if (normalizedSelf !== null && normalizedSelf === member.userIdentity.toLowerCase()) {
+            return <span className="text-xs text-muted-foreground">—</span>
+          }
           return (
-            <DropdownMenu>
-              <DropdownMenuTrigger className="inline-flex size-8 items-center justify-center rounded-md border border-border/70 bg-background/70 hover:bg-muted">
-                <MoreHorizontalIcon className="size-4" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-52">
-                {timedOut ? (
-                  <DropdownMenuItem onClick={() => void reducers.removeTimeout(serverId, member.userIdentity)}>
-                    <TimerOffIcon className="size-4" />
-                    Remove timeout
-                  </DropdownMenuItem>
-                ) : (
-                  <DropdownMenuItem onClick={() => onSetMemberAction({ kind: 'timeout', member })}>
-                    <ClockIcon className="size-4" />
-                    Timeout
-                  </DropdownMenuItem>
-                )}
-                <DropdownMenuItem
-                  onClick={() => onSetMemberAction({ kind: 'kick', member })}
-                  className="text-destructive focus:text-destructive"
-                >
-                  <UserMinusIcon className="size-4" />
-                  Kick
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onClick={() => onSetMemberAction({ kind: 'ban', member })}
-                  className="text-destructive focus:text-destructive"
-                >
-                  <HammerIcon className="size-4" />
-                  Ban
-                </DropdownMenuItem>
-
-                {isOwner && member.role !== 'Owner' ? (
-                  <>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuSub>
-                      <DropdownMenuSubTrigger>
-                        <ShieldCheckIcon className="size-4" />
-                        Set Role
-                      </DropdownMenuSubTrigger>
-                      <DropdownMenuSubContent>
-                        <DropdownMenuItem
-                          disabled={member.role === 'Member'}
-                          onClick={() => onSetMemberAction({ kind: 'setRole', member, newRole: 'Member' })}
-                        >
-                          <ShieldOffIcon className="size-4" />
-                          Member
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          disabled={member.role === 'Moderator'}
-                          onClick={() => onSetMemberAction({ kind: 'setRole', member, newRole: 'Moderator' })}
-                        >
-                          <ShieldCheckIcon className="size-4" />
-                          Moderator
-                        </DropdownMenuItem>
-                      </DropdownMenuSubContent>
-                    </DropdownMenuSub>
-                    <DropdownMenuItem onClick={() => onSetMemberAction({ kind: 'transferOwnership', member })}>
-                      <CrownIcon className="size-4" />
-                      Transfer ownership
-                    </DropdownMenuItem>
-                  </>
-                ) : null}
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <UserMenuButton
+              identity={member.userIdentity}
+              align="end"
+              label={`Actions for ${memberLabel(member)}`}
+              className="inline-flex size-8 items-center justify-center rounded-md border border-border/70 bg-background/70 hover:bg-muted"
+            >
+              <MoreHorizontalIcon className="size-4" />
+            </UserMenuButton>
           )
         },
       },
     ],
-    [role, serverId, normalizedSelf, canModerateMembers, isOwner, onSetMemberAction],
+    [normalizedSelf],
   )
 
   const table = useReactTable({
@@ -288,7 +207,8 @@ export function MembersTab({
                 </TableRow>
               ) : (
                 rows.map((row) => (
-                  <TableRow key={row.id}>
+                  <UserContextMenu key={row.id} identity={row.original.userIdentity}>
+                  <TableRow>
                     {row.getVisibleCells().map((cell) => (
                       <TableCell
                         key={cell.id}
@@ -301,6 +221,7 @@ export function MembersTab({
                       </TableCell>
                     ))}
                   </TableRow>
+                  </UserContextMenu>
                 ))
               )}
             </TableBody>

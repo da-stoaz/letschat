@@ -11,6 +11,7 @@ import { cn } from '../../../lib/utils'
 import { useMatch, useNavigate } from 'react-router-dom'
 import { GroupRow } from '../../../features/groups/GroupRow'
 import { useGroupRows } from '../../../features/groups/people'
+import { UserContextMenu } from '../../../features/users/UserMenu'
 
 export function DmChannelBar({
   channelBarWidth,
@@ -75,6 +76,7 @@ export function DmChannelBar({
 
                 return (
                   <div key={contact.identity} className="flex min-w-0 items-center gap-1">
+                    <UserContextMenu identity={contact.identity}>
                     <Button
                       className="h-auto min-w-0 flex-1 justify-start gap-2 overflow-hidden rounded-lg py-2 pr-2"
                       variant={activeDmIdentity === contact.identity ? 'secondary' : 'ghost'}
@@ -116,6 +118,7 @@ export function DmChannelBar({
                         {unread > 0 ? <span className="inline-flex min-w-5 justify-center rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-medium text-primary-foreground">{unread}</span> : null}
                       </div>
                     </Button>
+                    </UserContextMenu>
                     <Button
                       type="button"
                       size="icon-xs"

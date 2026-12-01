@@ -73,6 +73,15 @@ public sealed record ChangePasswordRequest(
     string CurrentPassword,
     string NewPassword);
 
+/// <summary>
+/// Starts a self-service email change. Nothing changes until the link mailed to
+/// the new address is opened, which proves the caller controls it.
+/// </summary>
+public sealed record ChangeEmailRequest(
+    SessionToken SessionToken,
+    string CurrentPassword,
+    string NewEmail);
+
 public sealed record LoginRequest(string Username, string Password);
 
 public sealed record VerifyRequest(SessionToken SessionToken);

@@ -1,3 +1,4 @@
+import type { SpaceAction } from '../SpaceMenu'
 import type { UserPresenceStatus } from '../../../hooks/useUserPresentation'
 import type { Channel, Identity, Role, Server, VoiceParticipant } from '../../../types/domain'
 
@@ -24,10 +25,8 @@ export interface ChannelBarProps {
   joinedVoiceChannelId: number | null
   activeSpeakerIdentityKeys: Set<string>
   memberProfileByIdentity: Map<string, { label: string; avatarUrl: string | null }>
-  onOpenInvite: () => void
   onOpenCreateChannel: () => void
-  onOpenServerPanel: () => void
-  onLeaveServer: () => void
+  onSpaceAction: (serverId: number, action: SpaceAction) => void
   isChannelMuted: (channelId: number) => boolean
   onToggleChannelMute: (channelId: number) => void
   onSelectChannel: (channelId: number) => void
@@ -53,10 +52,8 @@ export interface ServerChannelBarProps {
   joinedVoiceChannelId: number | null
   activeSpeakerIdentityKeys: Set<string>
   memberProfileByIdentity: Map<string, { label: string; avatarUrl: string | null }>
-  onOpenInvite: () => void
   onOpenCreateChannel: () => void
-  onOpenServerPanel: () => void
-  onLeaveServer: () => void
+  onSpaceAction: (serverId: number, action: SpaceAction) => void
   isChannelMuted: (channelId: number) => boolean
   onToggleChannelMute: (channelId: number) => void
   onSelectChannel: (channelId: number) => void

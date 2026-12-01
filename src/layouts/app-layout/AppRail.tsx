@@ -29,6 +29,8 @@ import { useServerRailStore, type ServerGroup } from '../../stores/serverRailSto
 import type { RailItem } from '../../stores/serverRailStore'
 import type { Server } from '../../types/domain'
 import { railDropTarget, type RailDropTarget } from './railDropTarget'
+import { UserContextMenu } from '../../features/users/UserMenu'
+import { SpaceContextMenu, type SpaceAction } from './SpaceMenu'
 
 interface QuickDmContact {
   identity: string
@@ -56,6 +58,7 @@ export interface AppRailProps {
   dmUnreadByIdentity: Record<string, number>
   hasVoiceActivityInServer: (serverId: number) => boolean
   dmCallActiveByIdentity: Record<string, boolean>
+  onSpaceAction: (serverId: number, action: SpaceAction) => void
 }
 
 function formatUnreadCount(value: number): string {
@@ -179,11 +182,13 @@ interface TopServerProps {
   hasVoice: boolean
   isGroupTarget: boolean
   onClick: () => void
+  onSpaceAction: (serverId: number, action: SpaceAction) => void
 }
 
-function SortableTopServer({ dndId, server, isActive, unreadCount, hasUnread, hasVoice, isGroupTarget, onClick }: TopServerProps) {
+function SortableTopServer({ dndId, server, isActive, unreadCount, hasUnread, hasVoice, isGroupTarget, onClick, onSpaceAction }: TopServerProps) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: dndId, animateLayoutChanges: noLayoutAnimation })
   return (
+    <SpaceContextMenu server={server} unread={hasUnread} onAction={onSpaceAction}>
     <div
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0 : 1 }}
@@ -225,6 +230,7 @@ function SortableTopServer({ dndId, server, isActive, unreadCount, hasUnread, ha
         <TooltipContent side="right">{server.name}</TooltipContent>
       </Tooltip>
     </div>
+    </SpaceContextMenu>
   )
 }
 
@@ -327,11 +333,13 @@ interface GroupedServerProps {
   isGroupTarget: boolean
   isLast: boolean
   onClick: () => void
+  onSpaceAction: (serverId: number, action: SpaceAction) => void
 }
 
-function SortableGroupedServer({ dndId, server, isActive, unreadCount, hasUnread, hasVoice, isGroupTarget, isLast, onClick }: GroupedServerProps) {
+function SortableGroupedServer({ dndId, server, isActive, unreadCount, hasUnread, hasVoice, isGroupTarget, isLast, onClick, onSpaceAction }: GroupedServerProps) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: dndId, animateLayoutChanges: noLayoutAnimation })
   return (
+    <SpaceContextMenu server={server} unread={hasUnread} onAction={onSpaceAction}>
     <div
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition, opacity: isDragging ? 0 : 1 }}
@@ -373,6 +381,7 @@ function SortableGroupedServer({ dndId, server, isActive, unreadCount, hasUnread
         <TooltipContent side="right">{server.name}</TooltipContent>
       </Tooltip>
     </div>
+    </SpaceContextMenu>
   )
 }
 
@@ -424,7 +433,10 @@ function RailDirectMessages({
         {quickDmContacts.map((contact) => {
           const unread = dmUnreadByIdentity[normalizeIdentity(contact.identity)] ?? 0
           return (
-            <Tooltip key={contact.identity}>
+            <UserContextMenu key={contact.identity} identity={contact.identity}>
+            {/* A plain wrapper: the tooltip root renders no element to attach the menu to. */}
+            <div>
+            <Tooltip>
               <TooltipTrigger
                 render={
                   <Button
@@ -454,6 +466,8 @@ function RailDirectMessages({
               </TooltipTrigger>
               <TooltipContent side="right">{contact.label}</TooltipContent>
             </Tooltip>
+            </div>
+            </UserContextMenu>
           )
         })}
       </div>
@@ -511,6 +525,7 @@ export function AppRail({
   dmUnreadByIdentity,
   hasVoiceActivityInServer,
   dmCallActiveByIdentity,
+  onSpaceAction,
 }: AppRailProps) {
   const { order, groups, syncServers, toggleGroupCollapsed } = useServerRailStore()
 
@@ -672,6 +687,7 @@ export function AppRail({
             hasVoice={hasVoiceActivityInServer(serverId)}
             isGroupTarget={dragOverId === flatId}
             onClick={() => onOpenServer(serverId)}
+            onSpaceAction={onSpaceAction}
           />
         )
       } else if (flatId.startsWith('g:')) {
@@ -714,6 +730,7 @@ export function AppRail({
             isGroupTarget={dragOverId === flatId}
             isLast={isLast}
             onClick={() => onOpenServer(serverId)}
+            onSpaceAction={onSpaceAction}
           />
         )
       }

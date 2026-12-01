@@ -22,6 +22,45 @@ export interface ServerConfig {
  * a cycle). `authService` imports the constant from here.
  */
 export const AUTH_SESSION_KEY = 'letschat.auth_session_token'
+const SPACETIME_TOKEN_KEY = 'spacetimedb.auth_token'
+/** Sign-ins for saved hosts other than the current one, keyed by {@link hostKey}. */
+const SESSION_VAULT_KEY = 'letschat.session_vault'
+
+type ParkedSession = { auth: string; spacetime: string | null }
+
+function readVault(): Record<string, ParkedSession> {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(SESSION_VAULT_KEY) ?? '{}')
+    return parsed && typeof parsed === 'object' ? parsed as Record<string, ParkedSession> : {}
+  } catch {
+    return {}
+  }
+}
+
+function writeVault(vault: Record<string, ParkedSession>): void {
+  if (Object.keys(vault).length === 0) localStorage.removeItem(SESSION_VAULT_KEY)
+  else localStorage.setItem(SESSION_VAULT_KEY, JSON.stringify(vault))
+}
+
+/**
+ * Moves the active sign-in out of the way of a host switch: parked under the
+ * host it came from (if that host is still saved), and the target host's parked
+ * sign-in, if any, becomes active. A token only ever reaches the host that
+ * issued it, and switching back no longer means signing in again.
+ */
+function swapSession(fromHost: string, toHost: string, keepFrom: boolean): void {
+  const vault = readVault()
+  const auth = localStorage.getItem(AUTH_SESSION_KEY)
+  if (keepFrom && auth) vault[fromHost] = { auth, spacetime: localStorage.getItem(SPACETIME_TOKEN_KEY) }
+  else delete vault[fromHost]
+  const parked = vault[toHost]
+  delete vault[toHost]
+  if (parked) localStorage.setItem(AUTH_SESSION_KEY, parked.auth)
+  else localStorage.removeItem(AUTH_SESSION_KEY)
+  if (parked?.spacetime) localStorage.setItem(SPACETIME_TOKEN_KEY, parked.spacetime)
+  else localStorage.removeItem(SPACETIME_TOKEN_KEY)
+  writeVault(vault)
+}
 
 /**
  * A host's stable identity for the known-hosts list. `authServiceUrl` is the
@@ -141,11 +180,11 @@ export const useServerConfigStore = create<ServerConfigState>()(
         set((state) => {
           // A session token is only meaningful to the host that issued it.
           // Carrying one across a host switch would hand instance A's bearer
-          // token to instance B, so drop it whenever the host actually changes.
-          // Re-discovery of the same authority must not sign the user out.
+          // token to instance B, so swap it out whenever the host actually
+          // changes. Re-discovery of the same authority must not sign the user out.
           if (state.sessionHost && state.sessionHost !== hostKey(config)) {
-            localStorage.removeItem(AUTH_SESSION_KEY)
-            localStorage.removeItem('spacetimedb.auth_token')
+            const fromSaved = state.knownHosts.some((host) => hostKey(host) === state.sessionHost)
+            swapSession(state.sessionHost, hostKey(config), fromSaved)
           }
 
           return { config, sessionHost: hostKey(config), knownHosts: rememberHost(state.knownHosts, config) }
@@ -173,9 +212,12 @@ export const useServerConfigStore = create<ServerConfigState>()(
         return pending.config
       },
       forgetHost: (authServiceUrl) =>
-        set((state) => ({
-          knownHosts: state.knownHosts.filter((host) => host.authServiceUrl !== authServiceUrl),
-        })),
+        set((state) => {
+          const vault = readVault()
+          delete vault[authServiceUrl]
+          writeVault(vault)
+          return { knownHosts: state.knownHosts.filter((host) => host.authServiceUrl !== authServiceUrl) }
+        }),
       // Remember where we were on the way out. "Change server" is exactly the
       // moment the user wants this host kept — dropping the config without
       // recording it is how a host goes missing from its own recent list.

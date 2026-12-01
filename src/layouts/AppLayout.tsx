@@ -26,6 +26,8 @@ import { syncUnreadBadgeCount } from '../lib/notifications'
 import { GroupPickerDialog } from '../features/groups/GroupPickerDialog'
 import { LayoutModals, type MemberActionModal } from './app-layout/LayoutModals'
 import { MemberPanel } from './app-layout/MemberPanel'
+import type { SpaceAction } from './app-layout/SpaceMenu'
+import { SpaceMenuContext, type SpaceMenu } from '../features/users/userMenuContext'
 import { ActiveCallCard } from './app-layout/ActiveCallCard'
 import { MobileCallStrip } from '../features/voice/components/MobileCallStrip'
 import { CallAudioRenderer } from '../features/voice/components/CallAudioRenderer'
@@ -508,10 +510,23 @@ export function AppLayout() {
     openChannel(serverId, preferred.id)
   }
 
-  const openServerPanel = useCallback(() => {
-    if (!activeServerId) return
-    navigate(`/app/${activeServerId}/manage`)
-  }, [activeServerId, navigate])
+  const onSpaceAction = (serverId: number, action: SpaceAction) => {
+    if (action === 'read') {
+      for (const channel of channelsByServer[serverId] ?? []) {
+        if ((unreadByChannel[channel.id] ?? 0) === 0) continue
+        clearUnread(channel.id)
+        reducers.markChannelRead(channel.id).catch(() => undefined)
+      }
+    } else if (action === 'manage') {
+      navigate(`/app/${serverId}/manage`)
+    } else {
+      // The invite and leave dialogs act on the open space, so open it first.
+      if (serverId !== activeServerId) openServer(serverId)
+      if (action === 'invite') setShowInvite(true)
+      else setShowLeaveServer(true)
+    }
+  }
+
 
   const onServerLeft = useCallback(() => {
     toast.success('Left space')
@@ -584,10 +599,8 @@ export function AppLayout() {
       joinedVoiceChannelId={joinedVoiceChannelId}
       activeSpeakerIdentityKeys={activeSpeakerIdentityKeys}
       memberProfileByIdentity={memberProfileByIdentity}
-      onOpenInvite={() => setShowInvite(true)}
       onOpenCreateChannel={() => setShowCreateChannel(true)}
-      onOpenServerPanel={openServerPanel}
-      onLeaveServer={() => setShowLeaveServer(true)}
+      onSpaceAction={onSpaceAction}
       isChannelMuted={(channelId) => Boolean(mutedChannels[channelId])}
       onToggleChannelMute={(channelId) => toggleMutedChannel(channelId)}
       onSelectChannel={(channelId) => {
@@ -605,22 +618,21 @@ export function AppLayout() {
       onOpenCompose={() => setShowComposeDm(true)}
     />
   )
+  const spaceMenu = useMemo<SpaceMenu | null>(() => activeServerId === null ? null : {
+    members: activeServerMembers,
+    selfRole: role,
+    onKick: (member) => setMemberAction({ kind: 'kick', member }),
+    onBan: (member) => setMemberAction({ kind: 'ban', member }),
+    onTimeout: (member) => setMemberAction({ kind: 'timeout', member }),
+    onRemoveTimeout: (member) => {
+      reducers.removeTimeout(activeServerId, member.userIdentity)
+        .catch((error: unknown) => toast.error(error instanceof Error ? error.message : 'Could not remove the timeout.'))
+    },
+    onSetRole: (member, newRole) => setMemberAction({ kind: 'setRole', member, newRole }),
+    onTransferOwnership: (member) => setMemberAction({ kind: 'transferOwnership', member }),
+  }, [activeServerId, activeServerMembers, role])
   const memberPanel = (
-    <MemberPanel
-      showHeader={inlineMembers}
-      members={activeServerMembers}
-      selfIdentity={selfIdentity}
-      selfRole={role}
-      serverId={activeServerId}
-      onKick={(member) => setMemberAction({ kind: 'kick', member })}
-      onBan={(member) => setMemberAction({ kind: 'ban', member })}
-      onTimeout={(member) => setMemberAction({ kind: 'timeout', member })}
-      onRemoveTimeout={async (member) => {
-        if (activeServerId !== null) await reducers.removeTimeout(activeServerId, member.userIdentity)
-      }}
-      onSetRole={(member, newRole) => setMemberAction({ kind: 'setRole', member, newRole })}
-      onTransferOwnership={(member) => setMemberAction({ kind: 'transferOwnership', member })}
-    />
+    <MemberPanel showHeader={inlineMembers} members={activeServerMembers} selfIdentity={selfIdentity} />
   )
 
   const mainPane = (
@@ -658,7 +670,7 @@ export function AppLayout() {
   )
 
   return (
-    <>
+    <SpaceMenuContext value={spaceMenu}>
       {/* Persistent call audio sinks — keep audio playing across view navigation. */}
       <CallAudioRenderer />
       <main
@@ -695,6 +707,7 @@ export function AppLayout() {
             dmUnreadByIdentity={unreadByDmPartner}
             hasVoiceActivityInServer={hasVoiceActivityInServer}
             dmCallActiveByIdentity={dmCallActiveByIdentity}
+            onSpaceAction={onSpaceAction}
           /> : null}
 
           {isFullPanePage || isMobile ? null : (
@@ -747,6 +760,6 @@ export function AppLayout() {
       />
 
       <GroupPickerDialog open={showComposeDm} onOpenChange={setShowComposeDm} mode={{ kind: 'create' }} />
-    </>
+    </SpaceMenuContext>
   )
 }

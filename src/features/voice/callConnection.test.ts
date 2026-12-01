@@ -31,7 +31,7 @@ const barProps: ServerChannelBarProps = {
   activeServer: null, activeChannelId: 2, role: null, channels: [channel], activeChannelsCount: 1,
   unreadByChannel: {}, participantsByChannel: {}, joinedVoiceChannelId: 2,
   activeSpeakerIdentityKeys: new Set(), memberProfileByIdentity: new Map(),
-  onOpenInvite() {}, onOpenCreateChannel() {}, onOpenServerPanel() {}, onLeaveServer() {},
+  onOpenCreateChannel() {}, onSpaceAction() {},
   isChannelMuted: () => false, onToggleChannelMute() {}, onSelectChannel() {},
 }
 

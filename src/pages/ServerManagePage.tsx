@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Navigate, useNavigate, useParams } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { reducers } from '../lib/spacetimedb'
 import { useChannelsStore } from '../stores/channelsStore'
 import { useConnectionStore } from '../stores/connectionStore'
@@ -30,6 +30,7 @@ const EMPTY_JOIN_REQUESTS: JoinRequestWithUser[] = []
 export function ServerManagePage() {
   const { serverId } = useParams()
   const navigate = useNavigate()
+  const location = useLocation()
   const numericServerId = Number(serverId)
   const selfIdentity = useConnectionStore((s) => s.identity)
   const setActiveServerId = useServersStore((s) => s.setActiveServerId)
@@ -273,7 +274,7 @@ export function ServerManagePage() {
             </div>
           </div>
 
-          <Tabs defaultValue="server" className="min-h-0 flex-1 overflow-hidden">
+          <Tabs defaultValue={(location.state as { tab?: string } | null)?.tab ?? 'server'} className="min-h-0 flex-1 overflow-hidden">
             <TabsList className="w-full">
               <TabsTrigger value="server" className="flex-1">Space</TabsTrigger>
               <TabsTrigger value="members" className="flex-1">Members</TabsTrigger>
@@ -290,12 +291,9 @@ export function ServerManagePage() {
 
             <TabsContent value="members" className="min-h-0 flex-1">
               <MembersTab
-                role={role}
-                serverId={server.id}
                 sortedMembers={sortedMembers}
                 selfIdentity={selfIdentity}
                 canModerateMembers={canModerateMembers}
-                isOwner={isOwner}
                 onSetMemberAction={setMemberAction}
               />
             </TabsContent>

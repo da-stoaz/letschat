@@ -22,7 +22,7 @@ import { useGroupStore } from '../../stores/groupStore'
 import { ChatComposer } from '../chat/ChatComposer'
 import { ChatMessageFeed } from '../chat/ChatMessageFeed'
 import { composeMessageWithAttachments } from '../chat/attachmentPayload'
-import { GroupMembersSheet } from './GroupMembersSheet'
+import { GroupMemberActions, GroupMembersSheet } from './GroupMembersSheet'
 import { useGroupLabels, useGroupMembers } from './people'
 import type { GroupMessage, GroupVoiceParticipant } from '../../types/domain'
 
@@ -127,6 +127,7 @@ export function GroupView({ groupId }: { groupId: number }) {
   if (!group) return groupsLoaded ? <Navigate to="/app/dm/friends" replace /> : null
 
   return (
+    <GroupMemberActions group={group} members={members} selfIdentity={selfIdentity}>
     <section className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-border/70 bg-card/60">
       <header className="flex shrink-0 items-center gap-2 border-b border-border/70 px-3 py-2">
         <CompactBack />
@@ -201,5 +202,6 @@ export function GroupView({ groupId }: { groupId: number }) {
         selfIdentity={selfIdentity}
       />
     </section>
+    </GroupMemberActions>
   )
 }

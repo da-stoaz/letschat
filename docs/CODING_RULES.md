@@ -23,6 +23,13 @@
   touch) them wherever they appear. Don't make users hunt for them in a list of
   everyone, e.g. per-person call volume lives in their context menu, not in a
   mixer listing every participant.
+- A person shows the same card everywhere: wrap them in `UserContextMenu` (or
+  `UserMenuButton` for a click target), never a menu of your own. Scoped
+  actions reach it through context (`SpaceMenuContext`, `UserMenuExtrasContext`)
+  so every card in that space or group offers them.
+- Things with actions (messages, spaces, channels) also open their menu on
+  right-click, with the same items as their visible "…" or dropdown menu.
+  Links, media and selected text keep the browser's own menu.
 - No filler descriptions. Only add helper text when it tells the user something
   the title, label or control doesn't: a consequence ("Your other devices will
   be signed out"), why something is disabled, or an error/loading state. Text

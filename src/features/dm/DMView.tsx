@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { ConnectionState } from 'livekit-client'
 import { PhoneCallIcon, PanelBottomCloseIcon, PanelBottomOpenIcon, ServerIcon, CheckIcon, XIcon } from 'lucide-react'
 import { dmVoiceRoomKey, isCallCancelled, joinLiveKitDmVoice, useLiveKitRoom } from '../../lib/livekit'
@@ -27,6 +27,8 @@ import {
 import { useOngoingCallDuration } from '../voice/hooks/useOngoingCallDuration'
 import { composeMessageWithAttachments } from '../chat/attachmentPayload'
 import { PresenceDot } from '@/components/user/PresenceDot'
+import { UserMenuButton } from '../users/UserMenu'
+import { userInitials } from '../../layouts/app-layout/helpers'
 import type { DirectMessage, DmServerInvite, Identity } from '../../types/domain'
 import { warnOnce } from '../../lib/devWarnings'
 import { loadOlderDirectMessages } from '../../lib/spacetimedb/history'
@@ -113,10 +115,6 @@ function DmServerInviteCard({ invite }: { invite: DmServerInvite }) {
       )}
     </div>
   )
-}
-
-function toInitials(identity: string): string {
-  return identity.replace(/^0x/, '').slice(0, 2).toUpperCase()
 }
 
 function dmTypingScope(selfIdentity: string | null, partnerIdentity: string): string {
@@ -275,6 +273,17 @@ export function DMView({ partnerIdentity }: { partnerIdentity: Identity }) {
     }
   }
 
+  // "Call" from a user menu navigates here with { startCall: true }. The ref
+  // keeps StrictMode's double effect run from starting the call twice.
+  const location = useLocation()
+  const startedCallFor = useRef<string | null>(null)
+  useEffect(() => {
+    if (!(location.state as { startCall?: boolean } | null)?.startCall || startedCallFor.current === location.key) return
+    startedCallFor.current = location.key
+    navigate(location.pathname, { replace: true, state: null })
+    void onPrimaryCallAction()
+  })
+
   useEffect(() => {
     if (messages !== EMPTY_DM_MESSAGES) return
     warnOnce(
@@ -300,21 +309,23 @@ export function DMView({ partnerIdentity }: { partnerIdentity: Identity }) {
     <section className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-border/70 bg-card/60">
       <header className="flex shrink-0 items-center gap-2 border-b border-border/70 px-3 py-2">
         <CompactBack />
-        <div className="min-w-0 flex flex-1 items-center gap-2">
-          <Avatar className="size-8 rounded-full">
-            {partner.avatarUrl ? <AvatarImage src={partner.avatarUrl} alt={partner.displayName} /> : null}
-            <AvatarFallback className="rounded-full bg-primary/15 text-xs">{toInitials(partnerIdentity)}</AvatarFallback>
-          </Avatar>
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
-              <p className="truncate text-sm font-medium">{partner.displayName}</p>
-              <PresenceDot status={partner.status} />
-            </div>
-            <p className="truncate text-xs text-muted-foreground">
-              @{partner.username}
-              {ongoingCallDuration ? ` • Ongoing call since ${ongoingCallDuration}` : ''}
-            </p>
-          </div>
+        <div className="min-w-0 flex flex-1 items-center">
+          <UserMenuButton identity={partnerIdentity} className="-mx-1 flex min-w-0 cursor-pointer items-center gap-2 rounded-lg px-1 py-0.5 text-left hover:bg-muted/50 focus-visible:outline-2 focus-visible:outline-ring data-popup-open:bg-muted/50">
+            <Avatar className="size-8 rounded-full">
+              {partner.avatarUrl ? <AvatarImage src={partner.avatarUrl} alt={partner.displayName} /> : null}
+              <AvatarFallback className="rounded-full bg-primary/15 text-xs">{userInitials(partner.displayName)}</AvatarFallback>
+            </Avatar>
+            <span className="min-w-0">
+              <span className="flex items-center gap-1.5">
+                <span className="truncate text-sm font-medium">{partner.displayName}</span>
+                <PresenceDot status={partner.status} />
+              </span>
+              <span className="block truncate text-xs text-muted-foreground">
+                @{partner.username}
+                {ongoingCallDuration ? ` • Ongoing call since ${ongoingCallDuration}` : ''}
+              </span>
+            </span>
+          </UserMenuButton>
         </div>
         <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
           {showStatusBadge && !isMobile ? <Badge variant="outline">In call</Badge> : null}

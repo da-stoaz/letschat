@@ -143,9 +143,9 @@ including from the blocked-login screen. Admin user details also support email
 changes. Both paths preserve account identity, require confirmation of the new
 address, and revoke old confirmation links and tokens; see `core-api/README.md`.
 
-The client separates account identity and password changes, connection
-details, notification preferences, and call audio into Account, Connection,
-Notifications, and Audio tabs. Private account metadata such as email comes from the
+The client separates account identity, password and email changes, connection
+details, notification preferences, and call devices and audio into Account,
+Connection, Notifications, and Voice & video tabs. Private account metadata such as email comes from the
 session-authenticated `/auth/account` endpoint; chat profile data remains owned
 by SpacetimeDB. This keeps PostgreSQL account data out of public chat views.
 

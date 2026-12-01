@@ -71,8 +71,10 @@ public sealed class AuthRateLimitTests
         for (var i = 0; i < 3; i++) await Forgot(client, "rl_a@test.local");
         Assert.Equal(HttpStatusCode.TooManyRequests, (await Forgot(client, "rl_a@test.local")).StatusCode);
 
-        // Many people signing in from the same address, several times each.
-        for (var round = 0; round < 5; round++)
+        // Many people signing in from the same address, several times each:
+        // more sign-ins than the exhausted budgets allow. Kept under the global
+        // /auth burst (20) so a fast runner cannot trip that limiter instead.
+        for (var round = 0; round < 3; round++)
             foreach (var name in new[] { "rl_a", "rl_b", "rl_c" })
                 Assert.Equal(HttpStatusCode.OK, (await Login(client, name)).StatusCode);
     }

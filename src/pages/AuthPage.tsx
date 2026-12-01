@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { preventRepeatedSubmit } from '@/lib/preventRepeatedSubmit'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { authReturnPath } from '../features/auth/returnPath'
-import { CheckCircle2Icon, PlugZapIcon } from 'lucide-react'
+import { CheckCircle2Icon, ServerIcon } from 'lucide-react'
 import { useSelfStore } from '../stores/selfStore'
 import { ConnectionTab } from '../features/settings/ConnectionTab'
 import { AuthStatusScreen } from '../features/auth/AuthStatusScreen'
@@ -21,7 +21,8 @@ import {
 } from '../features/auth/state'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet'
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { hostLabel, useServerConfigStore } from '../stores/serverConfigStore'
 
 /**
  * Auth-screen orchestrator. Picks exactly one view to render and owns only the
@@ -35,9 +36,10 @@ export function AuthPage() {
   const user = useSelfStore((s) => s.user)
 
   const [view, setView] = useState<'credentials' | 'forgot'>('credentials')
-  const [connectionSheetOpen, setConnectionSheetOpen] = useState(false)
+  const [connectionOpen, setConnectionOpen] = useState(false)
+  const config = useServerConfigStore((s) => s.config)
   // The hosted web build is locked to its own instance — there is no server to
-  // pick or change — so the desktop connection/change-server affordance is hidden.
+  // pick or change — so the server row and its dialog are hidden there.
   const showConnectionControls = !isHostedWebBuild()
   const [forgotEmail, setForgotEmail] = useState('')
   const [returnUsername, setReturnUsername] = useState('')
@@ -89,35 +91,30 @@ export function AuthPage() {
 
   return (
       <section className="app-safe-area [--app-edge-padding:1rem] relative grid h-full min-h-0 overflow-y-auto place-items-center bg-[radial-gradient(1200px_800px_at_10%_-20%,--theme(--color-blue-500/25),transparent),radial-gradient(900px_700px_at_100%_0%,--theme(--color-cyan-500/20),transparent)] p-4">
-      {showConnectionControls && (
-        <>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="absolute top-4 left-4 gap-1.5 border-border/70 bg-background/70 text-xs font-medium text-foreground/80 backdrop-blur-sm hover:bg-background hover:text-foreground"
-            title="Connection settings"
-            onClick={() => setConnectionSheetOpen(true)}
-          >
-            <PlugZapIcon className="size-3.5" />
-            Connection
-          </Button>
-          <Sheet open={connectionSheetOpen} onOpenChange={setConnectionSheetOpen}>
-            <SheetContent side="right" className="overflow-y-auto">
-              <SheetHeader>
-                <SheetTitle>Connection</SheetTitle>
-              </SheetHeader>
-              <div className="px-4 pb-4">
-                <ConnectionTab />
-              </div>
-            </SheetContent>
-          </Sheet>
-        </>
-      )}
+      {showConnectionControls ? (
+        <Dialog open={connectionOpen} onOpenChange={setConnectionOpen}>
+          <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+            <DialogHeader><DialogTitle>Change server</DialogTitle></DialogHeader>
+            <ConnectionTab />
+          </DialogContent>
+        </Dialog>
+      ) : null}
       <Card className="w-full max-w-md border-border/70 bg-card/90 backdrop-blur-sm my-auto">
         <CardHeader>
           <CardTitle className="text-2xl">LetsChat</CardTitle>
           <CardDescription>{headerDescription}</CardDescription>
+          {/* Desktop connects to any server, so say which one this is and let it change here. */}
+          {showConnectionControls && config ? (
+            <button
+              type="button"
+              className="mt-2 flex w-full items-center gap-2 rounded-lg border border-border/70 bg-muted/30 px-3 py-2 text-left text-sm transition-colors hover:bg-muted/60 focus-visible:outline-2 focus-visible:outline-ring"
+              onClick={() => setConnectionOpen(true)}
+            >
+              <ServerIcon className="size-4 shrink-0 text-muted-foreground" />
+              <span className="min-w-0 flex-1 truncate">{hostLabel(config)}</span>
+              <span className="shrink-0 text-xs text-muted-foreground">Change</span>
+            </button>
+          ) : null}
         </CardHeader>
         <CardContent onKeyDownCapture={preventRepeatedSubmit}>{renderView()}</CardContent>
       </Card>

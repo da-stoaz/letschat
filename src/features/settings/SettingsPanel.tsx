@@ -6,7 +6,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 
 export function SettingsPanel() {
   return (
-    <section className="space-y-4">
+    <section className="mx-auto w-full max-w-3xl space-y-4">
       <header className="space-y-1">
         <h1 className="text-xl font-semibold tracking-tight">Settings</h1>
 
@@ -17,7 +17,7 @@ export function SettingsPanel() {
           <TabsTrigger value="account" className="flex-1">Account</TabsTrigger>
           <TabsTrigger value="connection" className="flex-1">Connection</TabsTrigger>
           <TabsTrigger value="notifications" className="flex-1">Notifications</TabsTrigger>
-          <TabsTrigger value="audio" className="flex-1">Audio</TabsTrigger>
+          <TabsTrigger value="audio" className="flex-1">Voice &amp; video</TabsTrigger>
         </TabsList>
 
         <TabsContent value="account" keepMounted>

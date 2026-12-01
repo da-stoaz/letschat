@@ -4,15 +4,16 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sh
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
-import { assertActiveCallRoom, isCallCancelled, listLivekitDevices, setLocalCameraEnabled, switchRoomDevice } from '../../../lib/livekit'
+import { listLivekitDevices } from '../../../lib/livekit'
+import { switchCallDevice, type DeviceKind } from '../switchCallDevice'
 import { useMediaDeviceStore } from '../../../stores/mediaDeviceStore'
 import type { ActiveCall } from '../hooks/useActiveCall'
 import { NoiseFilterToggle } from './NoiseFilterToggle'
 import { ScreenShareMenu } from './ScreenShareMenu'
 import { CallVolumeMixer } from './CallVolumeMixer'
 import { CallError } from './CallError'
+import { DeviceSelect } from './DeviceSelect'
 
-type DeviceKind = 'audioinput' | 'audiooutput' | 'videoinput'
 type Devices = Record<DeviceKind, { deviceId: string; label: string }[]>
 const kinds: DeviceKind[] = ['audioinput', 'audiooutput', 'videoinput']
 
@@ -38,31 +39,9 @@ export function CallOptions({ call, open, onOpenChange, inline = false, collapse
   }, [visible, call.room, call.sharingCamera])
 
   const selectDevice = async (kind: DeviceKind, deviceId: string) => {
-    const room = call.room
-    if (!room || !deviceId) return
+    if (!call.room || !deviceId) return
     setChanging(true)
-    try {
-      assertActiveCallRoom(room)
-      await switchRoomDevice(room, kind, deviceId)
-      assertActiveCallRoom(room)
-      if (kind === 'audioinput' && !call.muted) {
-        await room.localParticipant.setMicrophoneEnabled(false)
-        assertActiveCallRoom(room)
-        await room.localParticipant.setMicrophoneEnabled(true)
-        assertActiveCallRoom(room)
-      }
-      if (kind === 'videoinput' && call.sharingCamera) {
-        await setLocalCameraEnabled(room, true, deviceId)
-        assertActiveCallRoom(room)
-      }
-      const setters = { audioinput: preferences.setAudioInputId, audiooutput: preferences.setAudioOutputId, videoinput: preferences.setVideoInputId }
-      setters[kind](deviceId)
-      call.setError(null)
-    } catch (error) {
-      if (!isCallCancelled(error)) {
-        try { assertActiveCallRoom(room); call.setError(error instanceof Error ? error.message : 'Could not switch device.') } catch { /* Previous call ended. */ }
-      }
-    } finally { setChanging(false) }
+    try { await switchCallDevice(call, kind, deviceId) } finally { setChanging(false) }
   }
   const selected = { audioinput: preferences.audioInputId, audiooutput: preferences.audioOutputId, videoinput: preferences.videoInputId }
   const profiles = call.tiles.filter((tile) => tile.tileType === 'profile')
@@ -93,10 +72,7 @@ export function CallOptions({ call, open, onOpenChange, inline = false, collapse
               <span>{labels[kind]}</span>
               {kind === 'audiooutput' && !canChooseOutput ? <span className="flex h-8 items-center rounded-lg border px-2.5 text-sm text-muted-foreground">System output</span>
                 : kind === 'videoinput' && call.cameraUnavailable ? <span className="flex h-8 items-center rounded-lg border border-dashed px-2.5 text-sm text-muted-foreground">No camera</span>
-                : <select data-slot="call-device-select" className="h-8 w-full min-w-0 truncate rounded-lg border bg-background px-2.5 text-sm outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground/70" value={selected[kind] ?? 'default'} disabled={!call.joined || changing || devices[kind].length === 0} onChange={(event) => void selectDevice(kind, event.target.value)}>
-                {!devices[kind].some((device) => device.deviceId === 'default') ? <option value="default">System default</option> : null}
-                {devices[kind].map((device) => <option key={device.deviceId} value={device.deviceId}>{device.label}</option>)}
-              </select>}
+                : <DeviceSelect devices={devices[kind]} value={selected[kind]} disabled={!call.joined || changing || devices[kind].length === 0} onChange={(deviceId) => void selectDevice(kind, deviceId)} />}
             </label>
           ))}
           </div>

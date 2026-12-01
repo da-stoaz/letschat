@@ -9,30 +9,26 @@ import { useMembersStore } from '../stores/membersStore'
 import { useDmServerInvitesStore } from '../stores/dmServerInvitesStore'
 import { useUsersStore } from '../stores/usersStore'
 import { useConnectionStore } from '../stores/connectionStore'
+import { useFriendsStore } from '../stores/friendsStore'
 import { useServerRole } from '../hooks/useServerRole'
 import { canInviteUsers } from '../lib/permissions'
 import { isHostedWebBuild } from '../lib/tauri'
 import { fetchWellKnown } from '../lib/discovery'
 import { useServerConfigStore } from '../stores/serverConfigStore'
+import { userInitials } from '../layouts/app-layout/helpers'
 import { DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { toast } from 'sonner'
-import {
-  QrCodeIcon,
-  LinkIcon,
-  Trash2Icon,
-  UserPlusIcon,
-  XIcon,
-} from 'lucide-react'
+import { CheckIcon, ChevronRightIcon, QrCodeIcon, SearchIcon, Trash2Icon } from 'lucide-react'
 import type { Invite } from '../types/domain'
 
 const EMPTY: never[] = []
+const key = (identity: string) => identity.trim().toLowerCase()
 
 /**
  * Base for invite links (`<base>/<token>`). Instances that advertise `invite` in
@@ -68,6 +64,7 @@ const EXPIRY_OPTIONS = [
   { label: '30 days', value: 30 * 24 * 60 * 60 },
   { label: 'Never', value: undefined as number | undefined },
 ] as const
+const expiryKey = (value: number | undefined) => (value == null ? 'never' : String(value))
 
 /** Subscribes to a ticking timestamp so render stays pure (no Date.now() in JSX). */
 function useNow(intervalMs = 30_000): number {
@@ -79,559 +76,323 @@ function useNow(intervalMs = 30_000): number {
   return now
 }
 
-function formatExpiry(expiresAt: string, now: number): string {
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/** "Expires in 6d 23h", or "Never expires" for the server's 100-year "never". */
+function describeExpiry(expiresAt: string, now: number): string {
   const remaining = new Date(expiresAt).getTime() - now
   if (remaining <= 0) return 'Expired'
-  const days = Math.floor(remaining / (1000 * 60 * 60 * 24))
-  const hours = Math.floor((remaining % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60))
-  const minutes = Math.floor((remaining % (1000 * 60 * 60)) / (1000 * 60))
-  if (days > 0) return `${days}d ${hours}h`
-  if (hours > 0) return `${hours}h ${minutes}m`
-  return `${minutes}m`
+  if (remaining > 3650 * DAY_MS) return 'Never expires'
+  const days = Math.floor(remaining / DAY_MS)
+  const hours = Math.floor((remaining % DAY_MS) / (60 * 60 * 1000))
+  const minutes = Math.floor((remaining % (60 * 60 * 1000)) / (60 * 1000))
+  if (days > 0) return `Expires in ${days}d ${hours}h`
+  if (hours > 0) return `Expires in ${hours}h ${minutes}m`
+  return `Expires in ${Math.max(1, minutes)}m`
 }
 
-
-interface InviteCardProps {
-  invite: Invite
-  /** Null when the instance has no page to open the link on. */
-  baseUrl: string | null
-  now: number
-  onDelete: (token: string) => void
+function describeUses(invite: Invite): string {
+  if (invite.maxUses == null) return invite.useCount === 1 ? 'Used once' : `Used ${invite.useCount} times`
+  return `${invite.useCount} of ${invite.maxUses} uses`
 }
 
-function InviteCard({ invite, baseUrl, now, onDelete }: InviteCardProps) {
-  const [showQr, setShowQr] = useState(false)
-  const url = baseUrl ? `${baseUrl}/${invite.token}` : null
-  const expired = new Date(invite.expiresAt).getTime() <= now
+function isActive(invite: Invite, now: number): boolean {
+  return new Date(invite.expiresAt).getTime() > now && (invite.maxUses == null || invite.useCount < invite.maxUses)
+}
 
+function PersonRow({ label, username, avatarUrl, state, onInvite }: {
+  label: string
+  username: string
+  avatarUrl: string | null
+  state: 'idle' | 'sending' | 'invited'
+  onInvite: () => void
+}) {
   return (
-    <div className={`rounded-lg border p-3 space-y-2 overflow-hidden ${expired ? 'opacity-60' : 'border-border/70'}`}>
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <LinkIcon className="size-3.5 shrink-0 text-muted-foreground" />
-          <code className="text-xs text-primary font-mono truncate">{invite.token}</code>
-          {expired && <Badge variant="destructive" className="text-[10px] py-0">Expired</Badge>}
-        </div>
-        <div className="ml-auto flex items-center gap-1 shrink-0">
-          {url && (
-            <>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="size-7"
-                onClick={() => setShowQr((v) => !v)}
-                title="Toggle QR code"
-              >
-                <QrCodeIcon className="size-3.5" />
-              </Button>
-              <CopyButton text={url} label="Link" />
-            </>
-          )}
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="size-7 text-destructive hover:text-destructive"
-            onClick={() => onDelete(invite.token)}
-            title="Delete invite"
-          >
-            <Trash2Icon className="size-3.5" />
-          </Button>
-        </div>
+    <li className="flex items-center gap-3 rounded-lg px-2 py-1.5 hover:bg-muted/40">
+      <Avatar className="size-8 rounded-full">
+        {avatarUrl ? <AvatarImage src={avatarUrl} alt={label} /> : null}
+        <AvatarFallback className="rounded-full bg-primary/10 text-[10px]">{userInitials(label)}</AvatarFallback>
+      </Avatar>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-medium">{label}</p>
+        <p className="truncate text-xs text-muted-foreground">@{username}</p>
       </div>
-
-      <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
-        <span>Uses: {invite.useCount}{invite.maxUses != null ? ` / ${invite.maxUses}` : ''}</span>
-        <span>·</span>
-        <span>{expired ? 'Expired' : `Expires in ${formatExpiry(invite.expiresAt, now)}`}</span>
-        {invite.allowedUsernames.length > 0 && (
-          <>
-            <span>·</span>
-            <span>Allowed users: {invite.allowedUsernames.map((u) => `@${u}`).join(', ')}</span>
-          </>
-        )}
-      </div>
-
-      {url && showQr && (
-        <div className="flex flex-col items-center gap-2 pt-1 pb-1">
-          <div className="rounded-lg bg-white p-3">
-            <QRCodeSVG value={url} size={160} />
-          </div>
-          <p className="text-[10px] text-muted-foreground break-all max-w-xs text-center">{url}</p>
-        </div>
+      {state === 'invited' ? (
+        <span className="inline-flex items-center gap-1 px-2 text-xs text-muted-foreground"><CheckIcon className="size-3.5" />Invited</span>
+      ) : (
+        <Button type="button" size="sm" variant="secondary" disabled={state === 'sending'} onClick={onInvite}>
+          {state === 'sending' ? 'Inviting…' : 'Invite'}
+        </Button>
       )}
+    </li>
+  )
+}
+
+function LinkSettings({ expirySeconds, maxUses, onExpiryChange, onMaxUsesChange }: {
+  expirySeconds: number | undefined
+  maxUses: number | ''
+  onExpiryChange: (value: number | undefined) => void
+  onMaxUsesChange: (value: number | '') => void
+}) {
+  return (
+    <div className="grid grid-cols-2 gap-3">
+      <div className="space-y-1.5">
+        <Label htmlFor="invite-expiry" className="text-xs">Expires after</Label>
+        <Select
+          value={expiryKey(expirySeconds)}
+          onValueChange={(value) => onExpiryChange(EXPIRY_OPTIONS.find((opt) => expiryKey(opt.value) === value)?.value)}
+        >
+          <SelectTrigger id="invite-expiry" className="w-full">
+            <SelectValue>{EXPIRY_OPTIONS.find((opt) => expiryKey(opt.value) === expiryKey(expirySeconds))?.label}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            {EXPIRY_OPTIONS.map((opt) => <SelectItem key={opt.label} value={expiryKey(opt.value)}>{opt.label}</SelectItem>)}
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor="invite-max-uses" className="text-xs">Max uses</Label>
+        <Input
+          id="invite-max-uses"
+          type="number"
+          min={1}
+          placeholder="No limit"
+          value={maxUses}
+          onChange={(event) => onMaxUsesChange(event.target.value === '' ? '' : Math.max(1, Number(event.target.value)))}
+        />
+      </div>
     </div>
   )
 }
 
 export function InviteModal({ serverId, onClose }: { serverId: number; onClose: () => void }) {
-  type InviteTab = 'people' | 'create-link' | 'links'
   const now = useNow()
-  const [expirySeconds, setExpirySeconds] = useState<number | undefined>(7 * 24 * 60 * 60)
-  const [maxUses, setMaxUses] = useState<number | ''>('')
-  const [selectedRecipientIdentities, setSelectedRecipientIdentities] = useState<string[]>([])
-  const [recipientQuery, setRecipientQuery] = useState('')
-  const [sendingDirectInvite, setSendingDirectInvite] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [creating, setCreating] = useState(false)
-  const [activeTab, setActiveTab] = useState<InviteTab>('people')
   const inviteBaseUrl = useInviteBaseUrl()
-  const invites = useInvitesStore((s) => s.invitesByServer[serverId] ?? EMPTY)
   const server = useServersStore((s) => s.servers.find((sv) => sv.id === serverId) ?? null)
   const role = useServerRole(serverId)
   const selfIdentity = useConnectionStore((s) => s.identity)
+  const invites = useInvitesStore((s) => s.invitesByServer[serverId] ?? EMPTY)
   const dmInvites = useDmServerInvitesStore((s) => s.invites)
   const members = useMembersStore((s) => s.membersByServer[serverId] ?? EMPTY)
   const usersByIdentity = useUsersStore((s) => s.byIdentity)
-  const usersByNormalizedIdentity = useMemo(() => {
-    const map = new Map<string, { identity: string; username: string; displayName: string }>()
-    for (const user of Object.values(usersByIdentity)) {
-      map.set(user.identity.toLowerCase(), {
-        identity: user.identity,
-        username: user.username,
-        displayName: user.displayName,
-      })
-    }
-    return map
-  }, [usersByIdentity])
+  const friends = useFriendsStore((s) => s.friends)
 
-  const memberIdentities = useMemo(
-    () => new Set(members.map((m) => m.userIdentity.toLowerCase())),
-    [members],
-  )
-  const pendingRecipientIdentities = useMemo(() => {
-    return new Set(
-      dmInvites
-        .filter((inv) => inv.serverId === serverId && inv.status === 'Pending')
-        .map((inv) => inv.recipientIdentity.toLowerCase()),
-    )
-  }, [dmInvites, serverId])
-  const inviteCandidates = useMemo(() => {
-    const normalizedSelf = selfIdentity?.toLowerCase() ?? null
-    return Object.values(usersByIdentity)
-      .filter((user) => {
-        const normalizedIdentity = user.identity.toLowerCase()
-        if (normalizedSelf && normalizedIdentity === normalizedSelf) return false
-        return !memberIdentities.has(normalizedIdentity)
-      })
-      .map((user) => ({
-        identity: user.identity,
-        username: user.username,
-        label: user.displayName || user.username,
-        pending: pendingRecipientIdentities.has(user.identity.toLowerCase()),
-      }))
-      .sort((a, b) => {
-        const labelCmp = a.label.localeCompare(b.label, undefined, { sensitivity: 'base' })
-        if (labelCmp !== 0) return labelCmp
-        return a.username.localeCompare(b.username, undefined, { sensitivity: 'base' })
-      })
-  }, [memberIdentities, pendingRecipientIdentities, selfIdentity, usersByIdentity])
-  const selectedRecipientSet = useMemo(
-    () => new Set(selectedRecipientIdentities.map((identity) => identity.toLowerCase())),
-    [selectedRecipientIdentities],
-  )
-  const selectedRecipients = useMemo(
-    () =>
-      selectedRecipientIdentities
-        .map((identity) => inviteCandidates.find((candidate) => candidate.identity === identity) ?? null)
-        .filter((candidate): candidate is NonNullable<typeof candidate> => candidate !== null),
-    [inviteCandidates, selectedRecipientIdentities],
-  )
-  const filteredInviteCandidates = useMemo(() => {
-    const query = recipientQuery.trim().toLowerCase()
-    const selectable = inviteCandidates.filter(
-      (candidate) => !candidate.pending && !selectedRecipientSet.has(candidate.identity.toLowerCase()),
-    )
-    if (!query) return selectable.slice(0, 8)
-    return selectable.filter((candidate) => (
-      candidate.label.toLowerCase().includes(query)
-      || candidate.username.toLowerCase().includes(query)
-    ))
-  }, [inviteCandidates, recipientQuery, selectedRecipientSet])
-  const pendingDirectInvites = useMemo(() => {
-    return dmInvites
-      .filter((invite) => invite.serverId === serverId && invite.status === 'Pending')
-      .map((invite) => {
-        const user = usersByNormalizedIdentity.get(invite.recipientIdentity.toLowerCase())
-        const label = user?.displayName || user?.username || invite.recipientIdentity.slice(0, 12)
-        return {
-          id: invite.id,
-          recipientIdentity: invite.recipientIdentity,
-          label,
-          username: user?.username ?? null,
-          createdAt: invite.createdAt,
-        }
-      })
-      .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
-  }, [dmInvites, serverId, usersByNormalizedIdentity])
+  const [query, setQuery] = useState('')
+  const [sending, setSending] = useState<Set<string>>(() => new Set())
+  const [expirySeconds, setExpirySeconds] = useState<number | undefined>(7 * 24 * 60 * 60)
+  const [maxUses, setMaxUses] = useState<number | ''>('')
+  const [editingLink, setEditingLink] = useState(false)
+  const [creating, setCreating] = useState(false)
+  // Links that existed before the last "create": the one not in it is the new link to show.
+  const [tokensBeforeCreate, setTokensBeforeCreate] = useState<Set<string> | null>(null)
+  const [qrToken, setQrToken] = useState<string | null>(null)
 
-  const handleSendDirectInvite = async () => {
-    if (!canSendInvites) {
-      setError('You do not have permission to invite users in this space.')
-      return
-    }
-    if (selectedRecipients.length === 0) return
-    setError(null)
-    setSendingDirectInvite(true)
-
-    const failed: string[] = []
-    let lastError = 'Failed to send invite.'
-    for (const recipient of selectedRecipients) {
-      try {
-        await reducers.sendDmServerInvite(recipient.identity, serverId)
-      } catch (e) {
-        failed.push(recipient.identity)
-        if (e instanceof Error) lastError = e.message
-      }
-    }
-    setSendingDirectInvite(false)
-
-    const sent = selectedRecipients.length - failed.length
-    if (failed.length === 0) {
-      toast.success(sent === 1 ? 'Invite sent' : `${sent} invites sent`)
-      setSelectedRecipientIdentities([])
-      setRecipientQuery('')
-    } else {
-      const msg = sent > 0 ? `${sent} sent, ${failed.length} failed: ${lastError}` : lastError
-      setError(msg)
-      toast.error('Could not send all invites', { description: msg })
-      setSelectedRecipientIdentities((prev) => prev.filter((id) => failed.includes(id)))
-    }
-  }
-
-  const handleCreate = async () => {
-    if (!canSendInvites) {
-      setError('You do not have permission to invite users in this space.')
-      return
-    }
-    setError(null)
-    setCreating(true)
-    const toastId = toast.loading('Creating invite link...')
-    try {
-      await reducers.createInvite(
-        serverId,
-        expirySeconds,
-        maxUses === '' ? undefined : maxUses,
-        [],
-      )
-      toast.success('Invite link created', {
-        id: toastId,
-        description: `Ready for ${server?.name ?? 'this space'}.`,
-      })
-    } catch (e) {
-      const message = e instanceof Error ? e.message : 'Could not create invite.'
-      setError(message)
-      toast.error('Failed to create invite link', {
-        id: toastId,
-        description: message,
-      })
-    } finally {
-      setCreating(false)
-    }
-  }
-
-  const handleDelete = async (token: string) => {
-    setError(null)
-    try {
-      await reducers.deleteInvite(token)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not delete invite.')
-    }
-  }
-
-  const activeInviteCount = invites.length
-  const canSendInvites = Boolean(role && server && canInviteUsers(role, server.invitePolicy))
-  const expirySelectValue = expirySeconds == null ? 'never' : String(expirySeconds)
-  const selectedExpiryLabel =
-    EXPIRY_OPTIONS.find((opt) => (opt.value == null ? 'never' : String(opt.value)) === expirySelectValue)?.label
-    ?? '7 days'
+  const canInvite = Boolean(role && server && canInviteUsers(role, server.invitePolicy))
 
   useEffect(() => {
     void reducers.cleanupExpiredInvites()
   }, [serverId])
 
+  // Direct invites travel with a single-use invite bound to the recipient;
+  // shareable links are the unbound ones.
+  const links = useMemo(() => invites.filter((invite) => invite.allowedUsernames.length === 0), [invites])
+  const activeLinks = links.filter((invite) => isActive(invite, now))
+  const shownLink = (tokensBeforeCreate && activeLinks.find((invite) => !tokensBeforeCreate.has(invite.token)))
+    || [...activeLinks].sort((a, b) => Date.parse(b.expiresAt) - Date.parse(a.expiresAt))[0]
+    || null
+
+  // A pending invite only blocks a new one while its backing invite still works.
+  const invitedIdentities = useMemo(() => {
+    const activeTokens = new Set(invites.filter((invite) => isActive(invite, now)).map((invite) => invite.token))
+    return new Set(dmInvites
+      .filter((inv) => inv.serverId === serverId && inv.status === 'Pending' && activeTokens.has(inv.inviteToken))
+      .map((inv) => key(inv.recipientIdentity)))
+  }, [dmInvites, invites, now, serverId])
+
+  const people = useMemo(() => {
+    const memberSet = new Set(members.map((member) => key(member.userIdentity)))
+    const friendSet = new Set(friends
+      .filter((friend) => friend.status === 'Accepted')
+      .flatMap((friend) => [key(friend.userA), key(friend.userB)]))
+    return Object.values(usersByIdentity)
+      .filter((user) => key(user.identity) !== key(selfIdentity ?? '') && !memberSet.has(key(user.identity)))
+      .map((user) => ({
+        identity: user.identity,
+        username: user.username,
+        label: user.displayName || user.username,
+        avatarUrl: user.avatarUrl,
+        friend: friendSet.has(key(user.identity)),
+      }))
+      .sort((a, b) => Number(b.friend) - Number(a.friend) || a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }))
+  }, [friends, members, selfIdentity, usersByIdentity])
+
+  const needle = query.trim().toLowerCase()
+  const shownPeople = needle
+    ? people.filter((person) => person.label.toLowerCase().includes(needle) || person.username.toLowerCase().includes(needle))
+    : people
+
+  const invitePerson = async (identity: string) => {
+    setSending((prev) => new Set(prev).add(key(identity)))
+    try {
+      await reducers.sendDmServerInvite(identity, serverId)
+    } catch (error) {
+      toast.error('Could not send the invite', { description: error instanceof Error ? error.message : undefined })
+    } finally {
+      setSending((prev) => {
+        const next = new Set(prev)
+        next.delete(key(identity))
+        return next
+      })
+    }
+  }
+
+  const createLink = async () => {
+    setCreating(true)
+    setTokensBeforeCreate(new Set(invites.map((invite) => invite.token)))
+    try {
+      await reducers.createInvite(serverId, expirySeconds, maxUses === '' ? undefined : maxUses, [])
+      setEditingLink(false)
+    } catch (error) {
+      toast.error('Could not create the link', { description: error instanceof Error ? error.message : undefined })
+    } finally {
+      setCreating(false)
+    }
+  }
+
+  const deleteLink = (token: string) => {
+    reducers.deleteInvite(token).catch((error: unknown) => {
+      toast.error('Could not delete the link', { description: error instanceof Error ? error.message : undefined })
+    })
+  }
+
+  const linkUrl = (token: string) => `${inviteBaseUrl}/${token}`
+  const showSettings = editingLink || !shownLink
+
   return (
-    <div className="flex min-h-0 flex-col gap-4 overflow-hidden">
+    <div className="flex min-h-0 flex-col gap-5">
       <DialogHeader>
-        <DialogTitle className="flex items-center gap-2">
-          <LinkIcon className="size-4 text-primary" />
-          Invite to {server?.name ?? 'Space'}
-        </DialogTitle>
+        <DialogTitle className="truncate pr-6">Invite people to {server?.name ?? 'this space'}</DialogTitle>
       </DialogHeader>
 
-      <Tabs
-        value={activeTab}
-        onValueChange={(value) => setActiveTab(value as InviteTab)}
-        className="min-h-0 gap-0 overflow-hidden"
-      >
-        {!canSendInvites ? (
-          <p className="text-xs text-muted-foreground">
-            Invites are restricted to owner and moderators in this space.
-          </p>
-        ) : null}
-        <TabsList className="w-full">
-          <TabsTrigger value="people" className="flex-1">Invite People</TabsTrigger>
-          <TabsTrigger value="create-link" className="flex-1">Create Link</TabsTrigger>
-          <TabsTrigger value="links" className="flex-1">
-            Active Links
-            {activeInviteCount > 0 && (
-              <Badge variant="secondary" className="ml-1.5 text-[10px] py-0">{activeInviteCount}</Badge>
-            )}
-          </TabsTrigger>
-        </TabsList>
+      {!canInvite ? (
+        <p className="text-sm text-muted-foreground">Only the owner and moderators can invite people to this space.</p>
+      ) : <>
+        <section className="flex min-h-0 flex-col gap-2">
+          <div className="relative">
+            <SearchIcon className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              aria-label="Search people to invite"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search friends"
+              className="pl-8"
+              spellCheck={false}
+              autoCorrect="off"
+              autoCapitalize="none"
+              autoComplete="off"
+            />
+          </div>
+          {shownPeople.length === 0 ? (
+            <p className="px-1 py-3 text-sm text-muted-foreground">
+              {people.length === 0
+                ? 'Everyone you know is already here. Send a link to invite someone new.'
+                : `No one matches “${query.trim()}”. Only friends and people who share a space with you are listed. Send anyone else a link.`}
+            </p>
+          ) : (
+            <ScrollArea className="max-h-64">
+              <ul className="space-y-0.5 pr-2">
+                {shownPeople.map((person) => (
+                  <PersonRow
+                    key={person.identity}
+                    label={person.label}
+                    username={person.username}
+                    avatarUrl={person.avatarUrl}
+                    state={invitedIdentities.has(key(person.identity)) ? 'invited' : sending.has(key(person.identity)) ? 'sending' : 'idle'}
+                    onInvite={() => void invitePerson(person.identity)}
+                  />
+                ))}
+              </ul>
+            </ScrollArea>
+          )}
+        </section>
 
-        <div>
-          <TabsContent value="people" className="flex-none">
-            <div className="space-y-3 pt-4">
-              <div className="rounded-lg border border-border/70 bg-muted/20 p-3 space-y-3">
-                <div className="space-y-1">
-                  <h3 className="text-sm font-medium">Invite Existing User</h3>
-                  <p className="text-xs text-muted-foreground">
-                    Search by username or display name and send an in-app invite directly.
-                  </p>
-                </div>
-
-                <div className="space-y-2">
-                  <div className="rounded-md border border-border/70 bg-background/60 p-2">
-                    {selectedRecipients.length > 0 && (
-                      <div className="mb-2 flex flex-wrap gap-1.5">
-                        {selectedRecipients.map((recipient) => (
-                          <Badge key={recipient.identity} variant="secondary" className="gap-1">
-                            <span className="truncate max-w-[160px]">{recipient.label}</span>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setSelectedRecipientIdentities((prev) => prev.filter((id) => id !== recipient.identity))
-                              }}
-                              className="rounded-sm p-0.5 hover:bg-muted-foreground/20"
-                              aria-label={`Remove ${recipient.label}`}
-                            >
-                              <XIcon className="size-3" />
-                            </button>
-                          </Badge>
-                        ))}
-                      </div>
-                    )}
-
-                    <Input
-                      aria-label="Search invite recipients"
-                      value={recipientQuery}
-                      onChange={(event) => setRecipientQuery(event.target.value)}
-                      placeholder={selectedRecipients.length > 0 ? 'Add another username...' : 'Type username or display name...'}
-                      className="h-9 w-full text-sm"
-                      spellCheck={false}
-                      autoCorrect="off"
-                      autoCapitalize="none"
-                      autoComplete="off"
-                    />
-                  </div>
-
-                  <ScrollArea className="h-44 rounded-md border border-border/60 bg-background/40 px-1 py-1">
-                    <div className="space-y-1 px-1">
-                      {filteredInviteCandidates.length === 0 ? (
-                        <p className="px-2 py-3 text-xs text-muted-foreground">No matching users found.</p>
-                      ) : (
-                        filteredInviteCandidates.map((candidate) => (
-                          <button
-                            key={candidate.identity}
-                            type="button"
-                            onClick={() => {
-                              if (!canSendInvites) return
-                              setSelectedRecipientIdentities((prev) => (
-                                prev.includes(candidate.identity) ? prev : [...prev, candidate.identity]
-                              ))
-                              setRecipientQuery('')
-                            }}
-                            className="w-full rounded-md px-2 py-1.5 text-left transition-colors hover:bg-accent hover:text-accent-foreground disabled:cursor-not-allowed disabled:opacity-60"
-                            disabled={!canSendInvites}
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <div className="min-w-0">
-                                <p className="truncate text-xs font-medium">{candidate.label}</p>
-                                <p className="truncate text-[11px] text-muted-foreground">@{candidate.username}</p>
-                              </div>
-                            </div>
-                          </button>
-                        ))
-                      )}
-                    </div>
-                  </ScrollArea>
-                </div>
-
-                <div className="flex items-center justify-between gap-2">
-                  <p className="truncate text-[11px] text-muted-foreground">
-                    {selectedRecipients.length > 0
-                      ? `${selectedRecipients.length} user${selectedRecipients.length === 1 ? '' : 's'} selected.`
-                      : 'Choose one or more users to enable sending.'}
-                  </p>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    className="shrink-0"
-                    disabled={!canSendInvites || selectedRecipients.length === 0 || sendingDirectInvite}
-                    onClick={handleSendDirectInvite}
-                  >
-                    <UserPlusIcon className="size-3.5" />
-                    {sendingDirectInvite ? 'Sending…' : selectedRecipients.length > 1 ? 'Send Invites' : 'Send Invite'}
-                  </Button>
-                </div>
-              </div>
-
-              {pendingDirectInvites.length > 0 && (
-                <div className="rounded-lg border border-border/70 p-3 space-y-2">
-                  <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">Pending Invites</p>
-                  <div className="space-y-1">
-                    {pendingDirectInvites.slice(0, 5).map((invite) => (
-                      <div key={invite.id} className="flex items-center justify-between gap-2 rounded-md bg-muted/30 px-2 py-1.5">
-                        <div className="min-w-0">
-                          <p className="truncate text-xs font-medium">{invite.label}</p>
-                          <p className="truncate text-[11px] text-muted-foreground">
-                            {invite.username ? `@${invite.username}` : invite.recipientIdentity}
-                          </p>
-                        </div>
-                        <Badge variant="secondary" className="text-[10px]">Pending</Badge>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
-
-              <div className="flex items-center justify-end pt-1">
-                <Button type="button" variant="outline" onClick={onClose}>
-                  Close
-                </Button>
-              </div>
-            </div>
-          </TabsContent>
-
-          <TabsContent value="create-link" className="flex-none">
-            <div className="space-y-3 pt-4">
-              <div className="rounded-lg border border-border/70 bg-muted/20 p-3 space-y-3">
-                <div className="space-y-1">
-                  <h3 className="text-sm font-medium">Create Shareable Link</h3>
-                  <p className="text-xs text-muted-foreground">
-                    Generate a reusable invite link with configurable lifetime and usage limits.
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="invite-expiry" className="text-xs">Expires after</Label>
-                    <Select
-                      value={expirySelectValue}
-                      onValueChange={(v) => {
-                        const selected = EXPIRY_OPTIONS.find(
-                          (opt) => (opt.value == null ? 'never' : String(opt.value)) === v,
-                        )
-                        setExpirySeconds(selected?.value)
-                      }}
-                    >
-                      <SelectTrigger id="invite-expiry" className="h-8 w-full text-xs">
-                        <span className="truncate font-medium">{selectedExpiryLabel}</span>
-                        <SelectValue className="sr-only" />
-                      </SelectTrigger>
-                      <SelectContent className="max-h-72">
-                        {EXPIRY_OPTIONS.map((opt) => (
-                          <SelectItem
-                            key={opt.label}
-                            value={opt.value == null ? 'never' : String(opt.value)}
-                            className="py-1.5 text-xs"
-                          >
-                            {opt.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <Label htmlFor="invite-max-uses" className="text-xs">Max uses</Label>
-                    <Input
-                      id="invite-max-uses"
-                      type="number"
-                      min={1}
-                      placeholder="Unlimited"
-                      className="h-8 text-xs"
-                      value={maxUses}
-                      onChange={(e) => setMaxUses(e.target.value === '' ? '' : Number(e.target.value))}
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
-
-              <div className="flex items-center justify-end gap-2 pt-1">
-                <Button type="button" variant="outline" onClick={onClose}>
-                  Cancel
-                </Button>
-                <Button type="button" disabled={!canSendInvites || creating} onClick={handleCreate}>
-                  <LinkIcon className="size-3.5" />
-                  {creating ? 'Creating…' : 'Create Link'}
-                </Button>
-              </div>
-            </div>
-          </TabsContent>
-
-          <TabsContent value="links" className="flex-none">
-            <div className="flex flex-col gap-3 pt-4">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-xs text-muted-foreground">
-                  {inviteBaseUrl
-                    ? 'Manage shareable links for this space.'
-                    : 'This server has no web client, so links cannot be opened. Invite people directly instead.'}
-                </p>
+        <section className="space-y-2 border-t border-border/70 pt-4">
+          <h3 className="text-sm font-medium">Or send an invite link</h3>
+          {!inviteBaseUrl ? (
+            <p className="text-sm text-muted-foreground">Links can’t be opened on this server because it has no web client. Invite people directly above.</p>
+          ) : <>
+            {shownLink ? <>
+              <div className="flex gap-2">
+                <Input readOnly aria-label="Invite link" value={linkUrl(shownLink.token)} onFocus={(event) => event.currentTarget.select()} className="font-mono text-xs" />
                 <Button
                   type="button"
                   variant="outline"
-                  size="sm"
-                  disabled={!canSendInvites}
-                  onClick={() => setActiveTab('create-link')}
+                  size="icon"
+                  aria-label={qrToken === shownLink.token ? 'Hide QR code' : 'Show QR code'}
+                  aria-pressed={qrToken === shownLink.token}
+                  onClick={() => setQrToken((token) => (token === shownLink.token ? null : shownLink.token))}
                 >
-                  New Link
+                  <QrCodeIcon className="size-4" />
                 </Button>
+                <CopyButton text={linkUrl(shownLink.token)} />
               </div>
-              {invites.length === 0 ? (
-                <p className="py-6 text-center text-sm text-muted-foreground">No invite links yet. Create one first.</p>
-              ) : (
-                <ScrollArea className="max-h-120 pr-2">
-                  <div className="space-y-2">
-                    {invites.map((inv) => (
-                      <InviteCard
-                        key={inv.token}
-                        invite={inv}
-                        baseUrl={inviteBaseUrl}
-                        now={now}
-                        onDelete={handleDelete}
-                      />
-                    ))}
-                  </div>
-                </ScrollArea>
-              )}
-              {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
-              <div className="mt-1 flex justify-end gap-2">
-                {invites.some((i) => new Date(i.expiresAt).getTime() <= now) && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => void reducers.cleanupExpiredInvites()}
-                  >
-                    Clean up expired
+              {qrToken === shownLink.token ? (
+                <div className="flex justify-center py-1"><div className="rounded-lg bg-white p-3"><QRCodeSVG value={linkUrl(shownLink.token)} size={160} /></div></div>
+              ) : null}
+              <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                <span>{describeExpiry(shownLink.expiresAt, now)} · {shownLink.maxUses == null ? 'No use limit' : describeUses(shownLink)}</span>
+                {!editingLink ? (
+                  <Button type="button" variant="link" size="sm" className="h-auto px-0 text-xs" onClick={() => setEditingLink(true)}>Change</Button>
+                ) : null}
+              </div>
+            </> : null}
+
+            {showSettings ? (
+              <div className="space-y-3 rounded-lg border border-border/70 p-3">
+                <LinkSettings expirySeconds={expirySeconds} maxUses={maxUses} onExpiryChange={setExpirySeconds} onMaxUsesChange={setMaxUses} />
+                <div className="flex justify-end gap-2">
+                  {shownLink ? <Button type="button" variant="ghost" size="sm" onClick={() => setEditingLink(false)}>Cancel</Button> : null}
+                  <Button type="button" size="sm" disabled={creating} onClick={() => void createLink()}>
+                    {creating ? 'Creating…' : shownLink ? 'Create new link' : 'Create invite link'}
                   </Button>
-                )}
-                <Button type="button" variant="outline" onClick={onClose}>
-                  Close
-                </Button>
+                </div>
               </div>
-            </div>
-          </TabsContent>
-        </div>
-      </Tabs>
+            ) : null}
+
+            {links.length > 0 ? (
+              <details className="group pt-1">
+                <summary className="flex cursor-pointer list-none items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+                  <ChevronRightIcon className="size-3.5 transition-transform group-open:rotate-90" />
+                  All links ({links.length})
+                </summary>
+                <ul className="mt-2 space-y-1">
+                  {links.map((invite) => {
+                    const active = isActive(invite, now)
+                    return (
+                      <li key={invite.token} className={`flex items-center gap-2 rounded-md bg-muted/30 px-2 py-1.5 ${active ? '' : 'opacity-60'}`}>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate font-mono text-xs">{invite.token}</p>
+                          <p className="truncate text-[11px] text-muted-foreground">
+                            {active ? describeExpiry(invite.expiresAt, now) : 'No longer works'} · {describeUses(invite)}
+                          </p>
+                        </div>
+                        {active ? <CopyButton text={linkUrl(invite.token)} /> : null}
+                        <Button type="button" variant="ghost" size="icon-sm" aria-label="Delete link" onClick={() => deleteLink(invite.token)}>
+                          <Trash2Icon className="size-3.5" />
+                        </Button>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </details>
+            ) : null}
+          </>}
+        </section>
+      </>}
+
+      <div className="flex justify-end">
+        <Button type="button" variant="outline" onClick={onClose}>Done</Button>
+      </div>
     </div>
   )
 }

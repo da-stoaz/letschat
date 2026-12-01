@@ -31,8 +31,10 @@ export async function selectServer(config: ServerConfig, options: { confirmUnkno
   if (!previous || (previous.authServiceUrl !== fresh.authServiceUrl
     || previous.spacetimedbUri !== fresh.spacetimedbUri || previous.spacetimedbDatabase !== fresh.spacetimedbDatabase)) {
     disconnect()
-    if (previous && (previous.authServiceUrl !== fresh.authServiceUrl
-      || previous.spacetimedbDatabase !== fresh.spacetimedbDatabase)) clearStoredToken()
+    // A different host swaps sign-ins in setConfig; a different database on
+    // the same host invalidates only the SpacetimeDB token.
+    if (previous && previous.authServiceUrl === fresh.authServiceUrl
+      && previous.spacetimedbDatabase !== fresh.spacetimedbDatabase) clearStoredToken()
   }
   useServerConfigStore.getState().setConfig(fresh)
   commitCompatibility(fresh)

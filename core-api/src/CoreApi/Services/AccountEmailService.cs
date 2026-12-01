@@ -64,6 +64,25 @@ public sealed class AccountEmailService(
         await email.SendAsync(user.Email, subject, body);
     }
 
+    /// <summary>
+    /// Mails the new address a link that applies the change. Identity binds the
+    /// token to that exact address and the current security stamp.
+    /// </summary>
+    public async Task SendEmailChangeConfirmationAsync(ApplicationUser user, string newEmail)
+    {
+        var token = await users.GenerateChangeEmailTokenAsync(user, newEmail);
+        var url = Link("/auth/confirm-email-change", user.Id, token) + $"&email={Uri.EscapeDataString(newEmail)}";
+        var (subject, body) = EmailTemplates.EmailChangeConfirmation(user.DisplayName, newEmail, url);
+        await email.SendAsync(newEmail, subject, body);
+    }
+
+    /// <summary>Tells the previous address that the account moved away from it.</summary>
+    public async Task SendEmailChangedNoticeAsync(ApplicationUser user, string previousEmail)
+    {
+        var (subject, body) = EmailTemplates.EmailChangedNotice(user.DisplayName, user.Email ?? string.Empty);
+        await email.SendAsync(previousEmail, subject, body);
+    }
+
     public async Task SendPasswordResetEmailAsync(ApplicationUser user)
     {
         if (string.IsNullOrWhiteSpace(user.Email))
