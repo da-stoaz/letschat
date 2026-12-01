@@ -290,12 +290,9 @@ export function ServerManagePage() {
 
             <TabsContent value="members" className="min-h-0 flex-1">
               <MembersTab
-                role={role}
-                serverId={server.id}
                 sortedMembers={sortedMembers}
                 selfIdentity={selfIdentity}
                 canModerateMembers={canModerateMembers}
-                isOwner={isOwner}
                 onSetMemberAction={setMemberAction}
               />
             </TabsContent>
