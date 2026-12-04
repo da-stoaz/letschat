@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { lazy, useState } from 'react'
 import { connectionKey, useCompatibilityStore } from './lib/compatibility'
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { AppLayout } from './layouts/AppLayout'
@@ -10,12 +10,9 @@ import { NavigationPage } from './pages/NavigationPage'
 import { useViewport } from './hooks/useViewport'
 import { AppIndexPage } from './pages/AppIndexPage'
 import { ServerChannelPage } from './pages/ServerChannelPage'
-import { ServerManagePage } from './pages/ServerManagePage'
 import { CallPage } from './pages/CallPage'
 import { GroupPage } from './pages/GroupPage'
 import { DMPage } from './pages/DMPage'
-import { SettingsPage } from './pages/SettingsPage'
-import { DiscoverPage } from './pages/DiscoverPage'
 import { useSelfStore } from './stores/selfStore'
 import { useConnectionStore } from './stores/connectionStore'
 import { useServerConfigStore } from './stores/serverConfigStore'
@@ -28,6 +25,11 @@ import { usePresenceLifecycle } from './hooks/usePresenceLifecycle'
 import { useVoiceLifecycle } from './hooks/useVoiceLifecycle'
 import { initializeSpacetime, REAUTHENTICATION_REQUIRED_MESSAGE } from './lib/spacetimedb'
 import { SplashScreen } from './components/SplashScreen'
+
+// Rarely visited pages load on first visit; AppLayout's Suspense shows a skeleton meanwhile.
+const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })))
+const DiscoverPage = lazy(() => import('./pages/DiscoverPage').then((m) => ({ default: m.DiscoverPage })))
+const ServerManagePage = lazy(() => import('./pages/ServerManagePage').then((m) => ({ default: m.ServerManagePage })))
 import { getStoredToken } from './lib/spacetimedb/connection'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'

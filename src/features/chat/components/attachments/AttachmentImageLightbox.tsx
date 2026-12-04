@@ -31,7 +31,7 @@ function normalizeIndex(index: number, length: number): number {
 export function AttachmentImageLightbox({ images, initialIndex, onClose }: AttachmentImageLightboxProps) {
   const reducedMotion = useReducedMotion()
   const animationTime = reducedMotion ? 0 : 200
-  const [activeIndex, setActiveIndex] = useState(0)
+  const [activeIndex, setActiveIndex] = useState(() => normalizeIndex(initialIndex ?? 0, images.length))
   const [isSaving, setIsSaving] = useState(false)
   const [zoomScale, setZoomScale] = useState(1)
   const open = initialIndex !== null

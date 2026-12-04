@@ -1,12 +1,14 @@
-import { useMemo, useState } from 'react'
+import { lazy, Suspense, useMemo, useState } from 'react'
 import type { ChatMessageAttachment } from '@/types/attachments'
-import { AttachmentImageLightbox } from './components/attachments/AttachmentImageLightbox'
 import { AttachmentImageGrid, type AttachmentImageGridItem } from './components/attachments/AttachmentImageGrid'
 import { AttachmentListItem } from './components/attachments/AttachmentListItem'
-import { AttachmentPdfLightbox } from './components/attachments/AttachmentPdfLightbox'
 import { AttachmentTextPreview } from './components/attachments/AttachmentTextPreview'
 import { getAttachmentKind, videoThumbnailKey } from './components/attachments/attachmentUtils'
 import { useAttachmentResolver } from './components/attachments/useAttachmentResolver'
+
+// Viewers load on first open: the image one carries a pan/zoom library.
+const AttachmentImageLightbox = lazy(() => import('./components/attachments/AttachmentImageLightbox').then((m) => ({ default: m.AttachmentImageLightbox })))
+const AttachmentPdfLightbox = lazy(() => import('./components/attachments/AttachmentPdfLightbox').then((m) => ({ default: m.AttachmentPdfLightbox })))
 
 type PreviewFile = {
   url: string
@@ -94,12 +96,16 @@ export function MessageAttachmentList({ messageKey, attachments }: { messageKey:
         ))}
       </div>
 
-      <AttachmentImageLightbox
-        images={shouldUseImageGrid ? imageGridItems : imageGridItems.length === 1 ? imageGridItems : []}
-        initialIndex={previewImageIndex}
-        onClose={() => setPreviewImageIndex(null)}
-      />
-      <AttachmentPdfLightbox key={previewPdf?.url ?? 'no-pdf'} pdf={previewPdf} onClose={() => setPreviewPdf(null)} />
+      <Suspense fallback={null}>
+        {previewImageIndex !== null ? (
+          <AttachmentImageLightbox
+            images={shouldUseImageGrid ? imageGridItems : imageGridItems.length === 1 ? imageGridItems : []}
+            initialIndex={previewImageIndex}
+            onClose={() => setPreviewImageIndex(null)}
+          />
+        ) : null}
+        {previewPdf ? <AttachmentPdfLightbox key={previewPdf.url} pdf={previewPdf} onClose={() => setPreviewPdf(null)} /> : null}
+      </Suspense>
       {previewText ? <AttachmentTextPreview key={previewText.url} file={previewText} onClose={() => setPreviewText(null)} /> : null}
     </>
   )
