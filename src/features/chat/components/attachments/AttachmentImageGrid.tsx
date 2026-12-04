@@ -1,4 +1,6 @@
-import { ImageIcon, Loader2Icon } from 'lucide-react'
+import { ImageIcon } from 'lucide-react'
+import { Skeleton } from '@/components/ui/skeleton'
+import { LazyImage } from './LazyImage'
 import { cn } from '@/lib/utils'
 
 export type AttachmentImageGridItem = {
@@ -39,16 +41,18 @@ export function AttachmentImageGrid({ items, onOpen, onRetry }: AttachmentImageG
           >
             {item.url ? (
               <button type="button" className="h-full w-full" onClick={() => onOpen(index)} aria-label={`Preview ${item.fileName}`}>
-              <img
+              <LazyImage
                 src={item.url}
                 alt={item.fileName}
-                className="h-full w-full object-cover transition-transform duration-150 group-hover:scale-[1.015]"
+                className="h-full w-full object-cover transition-[opacity,transform] duration-150 group-hover:scale-[1.015]"
               />
               </button>
+            ) : item.loading ? (
+              <Skeleton aria-label={`Loading ${item.fileName}`} className="absolute inset-0 rounded-none motion-reduce:animate-none" />
             ) : (
               <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-3 text-center">
-                {item.loading ? <Loader2Icon className="size-4 animate-spin text-muted-foreground" /> : <ImageIcon className="size-4 text-muted-foreground" />}
-                <p className="line-clamp-2 text-xs text-muted-foreground">{item.loading ? 'Loading image…' : item.error ?? 'Image unavailable'}</p>
+                <ImageIcon className="size-4 text-muted-foreground" />
+                <p className="line-clamp-2 text-xs text-muted-foreground">{item.error ?? 'Image unavailable'}</p>
                 {item.error ? (
                   <button
                     type="button"
