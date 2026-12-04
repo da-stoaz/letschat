@@ -3,6 +3,10 @@
 > **Status (reviewed 2026-11-19): deferred and not implemented.** It remains
 > blocked on Part B of storage tiering. Current channel search operates on
 > loaded messages and does not use the proposed SQLite cache.
+>
+> **Media cache (added 2026-12-04): deferred, decisions made, not blocked.** The
+> [Media cache](#media-cache-independent-of-part-b) section below does not depend
+> on Part B and can be built on its own.
 
 ## Context
 
@@ -22,6 +26,51 @@ This plan adds a **client-side local cache** (SQLite on the device) and **search
 **Priority — the lowest-priority plan (4 of 4).** Once eviction (Part B) has made the hot set small and bounded, re-downloading it on reconnect is cheap, so this local cache is an *optimization* (offline access, faster cold start, less bandwidth), not a necessity. Implement it after Part B and E2EE — or skip it if those benefits aren't worth the cost.
 
 **Relationship to E2EE:** E2EE-agnostic. The cache stores whatever the row's `content` is — plaintext today, ciphertext after the E2EE plan. Because E2EE uses long-lived per-conversation keys (not a ratchet), cached ciphertext decrypts on read any number of times.
+
+---
+
+## Media cache (independent of Part B)
+
+Every image, avatar and thumbnail is downloaded again after each restart: the
+client keeps signed download URLs only in memory, they last 1 h, and each new
+signature is a new URL, so the browser's HTTP cache never hits across sessions.
+Storage keys are unique per upload (random file name), so a key's bytes never
+change and can be cached indefinitely. MinIO already allows CORS GETs
+(`MINIO_API_CORS_ALLOW_ORIGIN`), and the client already `fetch`es signed URLs
+(text previews, downloads).
+
+### Decisions (user, 2026-12-04)
+
+| Topic | Decision |
+|---|---|
+| Where | On disk, in IndexedDB (works in the desktop WebView and the web build), keyed by server + storage key |
+| What | Avatars, space icons, chat images, video thumbnails. Not videos, HLS segments, PDFs or other files |
+| Lifetime | Cleared on sign-out and when a server is forgotten. Otherwise kept until evicted |
+| Size | 512 MB by default, least recently used evicted first |
+| Control | Settings can turn the cache off and change the size, with a "Clear cache" action |
+
+### Shape
+
+- `src/lib/mediaCache.ts`: `get(key)` / `put(key, blob)` / `clear(host?)`, a size
+  index for LRU eviction, and one in-memory object URL per key, shared by all
+  components showing it.
+- A hit renders from the cached blob straight away, with no signed-URL request
+  and no download. A miss keeps today's path (`loading="lazy"` `<img>` from
+  the signed URL); after it loads, the bytes are copied into the cache.
+- So that copy doesn't download the file twice, core-api adds
+  `Cache-Control: private, max-age=3600, immutable` to presigned GETs
+  (`ResponseHeaderOverrides.CacheControl` in `StorageService.PresignGetAsync`):
+  the copy is served from the HTTP cache.
+- Used by `AvatarImage`, `LazyImage` (chat images and video posters) and space
+  icons. Settings → Voice & video or a new Storage section holds the toggle,
+  size and Clear cache.
+
+### Verify
+
+1. Restart the app: avatars and seen images appear without any network request.
+2. Sign out, or forget the server: the IndexedDB store for that server is empty.
+3. Fill past the cap: the least recently used entries are removed first.
+4. Cache turned off in Settings: nothing is written, and existing entries are cleared.
 
 ---
 
