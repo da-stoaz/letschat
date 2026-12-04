@@ -208,7 +208,9 @@ export function AttachmentImageLightbox({ images, initialIndex, onClose }: Attac
                     autoAlignment={{ animationTime, velocityAlignmentTime: animationTime }}
                     velocityAnimation={{ disabled: reducedMotion }}
                     doubleClick={{ mode: 'toggle', step: 1, animationTime }}
-                    wheel={{ step: 0.2 }}
+                    // Per unit of wheel delta: one mouse notch (~100) ≈ +0.8×; a trackpad
+                    // pinch sends many small deltas and stays controllable.
+                    wheel={{ step: 0.008 }}
                     pinch={{ step: 5 }}
                     // At fit size a drag belongs to the scroller (next image, swipe down).
                     panning={{ velocityDisabled: true, disabled: !zoomed }}

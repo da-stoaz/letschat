@@ -11,6 +11,7 @@ import { videoThumbnailKey } from './attachmentUtils'
 import { videoSize } from './videoPresentation'
 import { observeVideoDock } from './videoDock'
 import type { AttachmentResolution } from './useAttachmentResolver'
+import { cn } from '@/lib/utils'
 
 type AttachmentListItemProps = {
   originId: string
@@ -72,6 +73,35 @@ export function AttachmentListItem({ originId, attachment, resolution, thumbnail
   const hasPreview = kind === 'image' || kind === 'video' || isPdf || isText
   const hasDownloadProgress = isSaving && downloadProgressFraction !== null
   const downloadPercent = hasDownloadProgress ? Math.round(downloadProgressFraction * 100) : null
+  const saveLabel = isSaving ? (downloadPercent !== null ? `Saving ${downloadPercent}%` : 'Saving…') : 'Save'
+  // Images and videos show as themselves, without a file card around them.
+  const isMedia = kind === 'image' || kind === 'video'
+  const [imageLoaded, setImageLoaded] = useState(false)
+
+  const save = async () => {
+    if (!resolution.url) return
+    setIsSaving(true)
+    setIsCancelling(false)
+    setDownloadProgressFraction(0)
+    cancelDownloadRef.current = null
+    try {
+      await downloadAttachment({
+        url: resolution.url,
+        fileName: attachment.fileName,
+        onProgress: setDownloadProgressFraction,
+        onCancelReady: (cancel) => {
+          cancelDownloadRef.current = cancel
+        },
+      })
+    } catch (error) {
+      void error
+    } finally {
+      setIsSaving(false)
+      setIsCancelling(false)
+      setDownloadProgressFraction(null)
+      cancelDownloadRef.current = null
+    }
+  }
 
   const renderKindIcon = () => {
     if (kind === 'image') return <ImageIcon className="size-4 text-muted-foreground" />
@@ -81,21 +111,35 @@ export function AttachmentListItem({ originId, attachment, resolution, thumbnail
   }
 
   return (
-    <div className="max-w-full rounded-lg border border-border/70 bg-muted/20 p-1" style={kind === 'video' ? { width: videoSize(aspectRatio, 60).width } : undefined}>
-      {kind === 'video' || kind === 'image' || (kind === 'audio' && canOpen) ? (
-        <div className="mb-1 overflow-hidden rounded-md border border-border/60 bg-background/50">
-          {kind === 'image' ? (
+    <div className={cn('max-w-full', !isMedia && 'rounded-lg border border-border/70 bg-muted/20 p-1')} style={kind === 'video' ? { width: videoSize(aspectRatio, 60).width } : undefined}>
+      {kind === 'image' ? (
+        // Placeholder size until the image arrives, then the image's own shape.
+        <div className={cn('group/media relative max-w-full', imageLoaded && resolution.url ? 'w-fit' : !resolution.error && 'h-72 w-72')}>
+          {resolution.error ? null : (
             <button
               type="button"
               disabled={!canOpen}
-              className="relative flex h-56 w-full items-center justify-center cursor-zoom-in focus:outline-none"
+              aria-label={`Open ${attachment.fileName}`}
+              title={attachment.fileName}
+              className="relative flex size-full cursor-zoom-in overflow-hidden rounded-lg focus-visible:outline-2 focus-visible:outline-ring"
               onClick={() => resolution.url && onOpenImage({ url: resolution.url, fileName: attachment.fileName })}
             >
-              {resolution.url ? <LazyImage src={resolution.url} alt={attachment.fileName} className="h-full w-full object-contain" />
-                : resolution.loading ? <Skeleton aria-label={`Loading ${attachment.fileName}`} className="absolute inset-0 rounded-none motion-reduce:animate-none" />
-                : <ImageOffIcon className="size-7 text-muted-foreground" />}
+              {resolution.url ? <LazyImage src={resolution.url} alt={attachment.fileName} className="max-h-72 max-w-full rounded-lg object-contain" onLoad={() => setImageLoaded(true)} />
+                : resolution.loading ? <Skeleton aria-label={`Loading ${attachment.fileName}`} className="absolute inset-0 rounded-lg motion-reduce:animate-none" />
+                : <ImageOffIcon className="m-auto size-7 text-muted-foreground" />}
             </button>
-          ) : kind === 'video' ? (
+          )}
+          {canOpen ? (
+            <Button type="button" size="icon-sm" variant="secondary" aria-label={saveLabel} title={saveLabel} disabled={isSaving} onClick={() => void save()}
+              className={cn('absolute top-2 right-2 shadow-sm transition-opacity focus-visible:opacity-100 group-hover/media:opacity-100 pointer-coarse:hidden', !isSaving && 'opacity-0')}>
+              {isSaving ? <Loader2Icon className="animate-spin" /> : <DownloadIcon />}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+      {kind === 'video' || (kind === 'audio' && canOpen) ? (
+        <div className={kind === 'video' ? 'mb-1.5 overflow-hidden rounded-lg' : 'mb-1 overflow-hidden rounded-md border border-border/60 bg-background/50'}>
+          {kind === 'video' ? (
             <div ref={setAnchor} className="grid">
               {!isPlayingHere ? (
                 // No <video> until asked: WebKit buffers media on render whatever
@@ -137,15 +181,18 @@ export function AttachmentListItem({ originId, attachment, resolution, thumbnail
         </div>
       ) : null}
 
+      {kind === 'image' && !resolution.error ? null : (
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             {renderKindIcon()}
-            <p className="truncate text-sm font-medium">{attachment.fileName}</p>
+            <p className={cn('truncate', isMedia ? 'text-xs text-muted-foreground' : 'text-sm font-medium')}>{attachment.fileName}</p>
           </div>
-          <p className="text-xs text-muted-foreground">
-            {formatFileSize(attachment.fileSize)} • {attachment.mimeType}
-          </p>
+          {isMedia ? null : (
+            <p className="text-xs text-muted-foreground">
+              {formatFileSize(attachment.fileSize)} • {attachment.mimeType}
+            </p>
+          )}
           {resolution.error ? (
             <div className="flex items-center gap-2">
               <p className="text-xs text-destructive">{resolution.error}</p>
@@ -188,33 +235,10 @@ export function AttachmentListItem({ originId, attachment, resolution, thumbnail
             size="sm"
             variant="ghost"
             disabled={!canOpen || isSaving}
-            onClick={async () => {
-              if (!resolution.url) return
-              setIsSaving(true)
-              setIsCancelling(false)
-              setDownloadProgressFraction(0)
-              cancelDownloadRef.current = null
-              try {
-                await downloadAttachment({
-                  url: resolution.url,
-                  fileName: attachment.fileName,
-                  onProgress: setDownloadProgressFraction,
-                  onCancelReady: (cancel) => {
-                    cancelDownloadRef.current = cancel
-                  },
-                })
-              } catch (error) {
-                void error
-              } finally {
-                setIsSaving(false)
-                setIsCancelling(false)
-                setDownloadProgressFraction(null)
-                cancelDownloadRef.current = null
-              }
-            }}
+            onClick={() => void save()}
           >
             {isSaving ? <Loader2Icon className="size-4 animate-spin" /> : <DownloadIcon className="size-4" />}
-            {isSaving ? (downloadPercent !== null ? `Saving ${downloadPercent}%` : 'Saving…') : 'Save'}
+            {saveLabel}
           </Button>
           {isSaving ? (
             <Button
@@ -233,6 +257,8 @@ export function AttachmentListItem({ originId, attachment, resolution, thumbnail
           ) : null}
         </div>
       </div>
+
+      )}
 
       {isSaving ? (
         <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-muted">
