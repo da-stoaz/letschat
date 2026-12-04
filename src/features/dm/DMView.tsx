@@ -369,6 +369,7 @@ export function DMView({ partnerIdentity }: { partnerIdentity: Identity }) {
         selfIdentity={selfIdentity}
         canDeleteAny
         allowEditOwn
+        onEditMessage={reducers.editDirectMessage}
         onDeleteMessage={async (message) => {
           setError(null)
           try {
@@ -393,9 +394,7 @@ export function DMView({ partnerIdentity }: { partnerIdentity: Identity }) {
       <ChatComposer
         key={`composer:${scopeKey}`}
         scopeKey={scopeKey}
-        onEdit={async (messageId, content) => {
-          await reducers.editDirectMessage(messageId, content)
-        }}
+        onEdit={reducers.editDirectMessage}
         placeholder={`Message @${partner.username}`}
         uploadScope={{ kind: 'dm', partner: partner.username }}
         typingScopeKey={typingScopeKey}

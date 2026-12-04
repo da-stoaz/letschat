@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react'
-import { CopyIcon, PhoneCallIcon, PhoneMissedIcon, PhoneOffIcon, PencilIcon, PinIcon, PinOffIcon, Trash2Icon, MoreHorizontalIcon } from 'lucide-react'
+import { CopyIcon, PhoneCallIcon, PhoneMissedIcon, PhoneOffIcon, PencilIcon, PinIcon, PinOffIcon, Trash2Icon, MoreHorizontalIcon, Loader2Icon } from 'lucide-react'
 import { toast } from 'sonner'
 import { ContextMenu as ContextMenuPrimitive } from '@base-ui/react/context-menu'
 import { ContextMenu, ContextMenuContent } from '@/components/ui/context-menu'
@@ -7,15 +7,18 @@ import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { useTouchInput } from '../../hooks/useTouchInput'
+import { shouldSubmitOnEnter } from '../chat/submitComposer'
 import { ConfirmActionDialog } from '@/components/ConfirmActionDialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Button } from '@/components/ui/button'
+import { Textarea } from '@/components/ui/textarea'
 import { PresenceDot } from '@/components/user/PresenceDot'
 import { useUserPresentation } from '../../hooks/useUserPresentation'
 import { userInitials } from '../../layouts/app-layout/helpers'
 import { MessageAttachmentList } from '../chat/MessageAttachmentList'
 import { UserMenuButton } from '../users/UserMenu'
-import { parseMessageAttachments } from '../chat/attachmentPayload'
+import { composeMessageWithAttachments, parseMessageAttachments } from '../chat/attachmentPayload'
+import type { ChatMessageAttachment } from '../../types/attachments'
 import { useComposerStore } from '../../stores/composerStore'
 
 export interface RenderableMessage {
@@ -44,8 +47,9 @@ interface MessageBubbleProps {
   highlightMessageId?: number | null
   pinnedMessageIds?: Set<number> | null
   onTogglePin?: (message: RenderableMessage, pinned: boolean) => void
-  /** The conversation's composer scope, where edits happen. */
+  /** The conversation's composer scope, where touch devices edit. */
   scopeKey: string
+  onEditMessage: (messageId: number, content: string) => Promise<void> | void
   onDeleteMessage: (message: RenderableMessage) => Promise<void> | void
 }
 
@@ -66,6 +70,53 @@ function formatTimestamp(iso: string): string {
 const TAP_THROUGH = 'a, button, input, textarea, img, video, audio, [role="button"], [role="menuitem"]'
 /** Matches the context menu's long-press delay; a press this long is not a tap. */
 const LONG_PRESS_MS = 450
+
+function InlineEditor({ text, attachments, onSave, onDone }: {
+  text: string
+  attachments: ChatMessageAttachment[]
+  onSave: (content: string) => Promise<void> | void
+  onDone: () => void
+}) {
+  const [draft, setDraft] = useState(text)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const empty = !draft.trim() && !attachments.length
+  const save = async () => {
+    if (saving || empty) return
+    setSaving(true)
+    setError(null)
+    try {
+      await onSave(composeMessageWithAttachments(draft.trim(), attachments))
+      onDone()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not save message.')
+      setSaving(false)
+    }
+  }
+  return (
+    <div className="space-y-1.5 py-0.5">
+      <Textarea
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(e) => {
+          const composing = e.nativeEvent.isComposing || e.keyCode === 229
+          if (shouldSubmitOnEnter(e.key, e.shiftKey, composing, false)) { e.preventDefault(); void save() }
+          if (e.key === 'Escape' && !saving && !composing) onDone()
+        }}
+        className="min-h-0"
+        aria-label="Edit message"
+        disabled={saving}
+        autoFocus
+        onFocus={(e) => e.currentTarget.setSelectionRange(e.currentTarget.value.length, e.currentTarget.value.length)}
+      />
+      <div className="flex items-center gap-2">
+        <Button size="sm" disabled={saving || empty} onClick={() => void save()}>{saving ? <Loader2Icon className="size-4 animate-spin" /> : null}{saving ? 'Saving…' : 'Save'}</Button>
+        <Button size="sm" variant="ghost" disabled={saving} onClick={onDone}>Cancel</Button>
+      </div>
+      {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+    </div>
+  )
+}
 
 function MessageContextMenu({ items, children }: { items: ReactNode; children: ReactElement }) {
   if (!items) return children
@@ -92,13 +143,16 @@ export function MessageBubble({
   pinnedMessageIds = null,
   onTogglePin,
   scopeKey,
+  onEditMessage,
   onDeleteMessage,
 }: MessageBubbleProps) {
   const touch = useTouchInput()
   const sender = useUserPresentation(group.senderIdentity)
   const firstMessage = group.messages[0]
-  // Edits happen in the conversation's composer; this marks the message being edited.
-  const editingId = useComposerStore((s) => s.drafts[scopeKey]?.editing?.messageId ?? null)
+  // With a mouse, a message is edited in place. On touch it is edited in the
+  // conversation's composer, which sits above the keyboard.
+  const composerEditingId = useComposerStore((s) => s.drafts[scopeKey]?.editing?.messageId ?? null)
+  const [inlineEditingId, setInlineEditingId] = useState<number | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<RenderableMessage | null>(null)
   const deleteTrigger = useRef<HTMLElement | null>(null)
   // Touch: a tap on a message opens its actions (a long press still does too).
@@ -175,10 +229,15 @@ export function MessageBubble({
               const parsed = parseMessageAttachments(message.content)
               const hasText = parsed.text.trim().length > 0
 
-              const isEditing = editingId === message.id
+              const editingInComposer = composerEditingId === message.id
+              const editingInline = inlineEditingId === message.id
+              const isEditing = editingInComposer || editingInline
 
               const isHighlighted = highlightMessageId != null && message.id === highlightMessageId
-              const startEdit = () => useComposerStore.getState().startEdit(scopeKey, message.id, parsed.text, parsed.attachments)
+              const startEdit = () => {
+                if (touch) useComposerStore.getState().startEdit(scopeKey, message.id, parsed.text, parsed.attachments)
+                else setInlineEditingId(message.id)
+              }
               const menuItems = message.deleted || isEditing || !(hasText || canEdit || canDelete || canPin) ? null : <>
                 {hasText ? <DropdownMenuItem onClick={() => {
                   navigator.clipboard.writeText(parsed.text).then(() => toast.success('Copied'), () => toast.error('Could not copy.'))
@@ -196,7 +255,7 @@ export function MessageBubble({
                   // beside the text, and text selection would fight the long press.
                   className={`group/message relative rounded-md transition-colors ${touch && menuItems ? 'select-none data-popup-open:bg-muted/60' : ''} ${
                     tappedMessageId === message.id ? 'bg-muted/60' : ''} ${
-                    isHighlighted || isEditing ? 'bg-primary/15 ring-1 ring-primary/40' : ''
+                    isHighlighted || editingInComposer ? 'bg-primary/15 ring-1 ring-primary/40' : ''
                   }`}
                   onPointerDown={touch && menuItems ? () => { pressStartedAt.current = Date.now() } : undefined}
                   onClick={touch && menuItems ? (event) => {
@@ -208,6 +267,9 @@ export function MessageBubble({
                 >
                   {message.deleted ? (
                     <p className="text-sm italic text-muted-foreground">[message deleted]</p>
+                  ) : editingInline ? (
+                    <InlineEditor text={parsed.text} attachments={parsed.attachments}
+                      onSave={(content) => onEditMessage(message.id, content)} onDone={() => setInlineEditingId(null)} />
                   ) : (
                     <div className="space-y-1.5">
                       <MessageAttachmentList messageKey={`${message.senderIdentity}:${message.sentAt}:${message.id}`} attachments={parsed.attachments} />

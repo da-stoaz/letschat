@@ -36,7 +36,9 @@
   inside the item keep their own behaviour, and the item stays highlighted while
   its menu is open. Keep an `sr-only focus-visible:not-sr-only` "… actions"
   button per item so screen readers and keyboards still reach them, and make
-  the item `select-none` (offer Copy in the menu instead).
+  the item `select-none` (offer Copy in the menu instead). Editing follows the
+  same split: in place with a mouse, in the conversation's composer on touch,
+  where it sits above the on-screen keyboard.
 - No filler descriptions. Only add helper text when it tells the user something
   the title, label or control doesn't: a consequence ("Your other devices will
   be signed out"), why something is disabled, or an error/loading state. Text
