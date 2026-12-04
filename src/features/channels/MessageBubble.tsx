@@ -209,7 +209,9 @@ export function MessageBubble({
                 <MessageContextMenu key={message.id} items={menuItems}>
                 <div
                   data-message-id={message.id}
-                  className={`group/message relative rounded-md transition-colors ${touch && !message.deleted && !isEditing && (canEdit || canDelete || canPin) ? 'pr-11 min-h-11' : ''} ${
+                  // On touch, long-press opens the actions, so nothing reserves space
+                  // beside the text, and text selection would fight the long press.
+                  className={`group/message relative rounded-md transition-colors ${touch && menuItems ? 'select-none' : ''} ${
                     isHighlighted ? 'bg-primary/15 ring-1 ring-primary/40' : ''
                   }`}
                 >
@@ -259,11 +261,15 @@ export function MessageBubble({
                     </span>
                   ) : null}
 
-                  {!isEditing && !message.deleted && touch && (canEdit || canDelete || canPin) ? (
-                    <DropdownMenu>
-                      <DropdownMenuTrigger render={<Button variant="ghost" size="icon" className="absolute top-0 right-0" aria-label="Message actions" />}><MoreHorizontalIcon className="size-4" /></DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="w-48">{menuItems}</DropdownMenuContent>
-                    </DropdownMenu>
+                  {touch && menuItems ? (
+                    // Long-press covers sighted touch use. Screen readers still reach
+                    // the actions here, and a keyboard user sees it on focus.
+                    <span className="absolute top-0 right-0">
+                      <DropdownMenu>
+                        <DropdownMenuTrigger render={<Button variant="ghost" size="icon" className="sr-only focus-visible:not-sr-only" aria-label="Message actions" />}><MoreHorizontalIcon className="size-4" /></DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-48">{menuItems}</DropdownMenuContent>
+                      </DropdownMenu>
+                    </span>
                   ) : null}
                   {!isEditing && !message.deleted && !touch && (canEdit || canDelete || canPin) ? (
                     <div className="absolute -top-3 right-1 flex items-center gap-0.5 rounded-md border border-border/70 bg-popover/95 p-0.5 opacity-0 shadow-sm backdrop-blur transition-opacity group-hover/message:opacity-100 group-focus-within/message:opacity-100">
