@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Outlet, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Track } from 'livekit-client'
 import { AWAY_AFTER_MS, type UserPresenceStatus } from '../hooks/useUserPresentation'
@@ -26,6 +26,7 @@ import { syncUnreadBadgeCount } from '../lib/notifications'
 import { GroupPickerDialog } from '../features/groups/GroupPickerDialog'
 import { LayoutModals, type MemberActionModal } from './app-layout/LayoutModals'
 import { MemberPanel } from './app-layout/MemberPanel'
+import { PageSkeleton } from '../components/PageSkeleton'
 import type { SpaceAction } from './app-layout/SpaceMenu'
 import { SpaceMenuContext, type SpaceMenu } from '../features/users/userMenuContext'
 import { ActiveCallCard } from './app-layout/ActiveCallCard'
@@ -648,7 +649,9 @@ export function AppLayout() {
             isFullPanePage || isServerManagePage ? 'p-1.5 sm:p-2' : 'p-0',
           )}
         >
-          <Outlet context={{ channelBar, servers, countUnreadInServer, activeCallDockVisible, onCreateSpace: () => setShowCreateServer(true), onCompose: () => setShowComposeDm(true) }} />
+          <Suspense fallback={<PageSkeleton />}>
+            <Outlet context={{ channelBar, servers, countUnreadInServer, activeCallDockVisible, onCreateSpace: () => setShowCreateServer(true), onCompose: () => setShowComposeDm(true) }} />
+          </Suspense>
         </CardContent>
       </Card>
 

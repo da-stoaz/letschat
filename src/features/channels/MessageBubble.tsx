@@ -18,6 +18,8 @@ import { userInitials } from '../../layouts/app-layout/helpers'
 import { MessageAttachmentList } from '../chat/MessageAttachmentList'
 import { UserMenuButton } from '../users/UserMenu'
 import { composeMessageWithAttachments, parseMessageAttachments } from '../chat/attachmentPayload'
+import type { ChatMessageAttachment } from '../../types/attachments'
+import { useComposerStore } from '../../stores/composerStore'
 
 export interface RenderableMessage {
   id: number
@@ -45,7 +47,9 @@ interface MessageBubbleProps {
   highlightMessageId?: number | null
   pinnedMessageIds?: Set<number> | null
   onTogglePin?: (message: RenderableMessage, pinned: boolean) => void
-  onEditMessage: (message: RenderableMessage, newContent: string) => Promise<void> | void
+  /** The conversation's composer scope, where touch devices edit. */
+  scopeKey: string
+  onEditMessage: (messageId: number, content: string) => Promise<void> | void
   onDeleteMessage: (message: RenderableMessage) => Promise<void> | void
 }
 
@@ -62,6 +66,58 @@ function formatTimestamp(iso: string): string {
  * Right-click (long-press) a message for its actions. Links, media and selected
  * text keep the browser's own menu (open in new tab, save image, copy).
  */
+/** Taps on these keep their own behaviour instead of opening the message menu. */
+const TAP_THROUGH = 'a, button, input, textarea, img, video, audio, [role="button"], [role="menuitem"]'
+/** Matches the context menu's long-press delay; a press this long is not a tap. */
+const LONG_PRESS_MS = 450
+
+function InlineEditor({ text, attachments, onSave, onDone }: {
+  text: string
+  attachments: ChatMessageAttachment[]
+  onSave: (content: string) => Promise<void> | void
+  onDone: () => void
+}) {
+  const [draft, setDraft] = useState(text)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const empty = !draft.trim() && !attachments.length
+  const save = async () => {
+    if (saving || empty) return
+    setSaving(true)
+    setError(null)
+    try {
+      await onSave(composeMessageWithAttachments(draft.trim(), attachments))
+      onDone()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not save message.')
+      setSaving(false)
+    }
+  }
+  return (
+    <div className="space-y-1.5 py-0.5">
+      <Textarea
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(e) => {
+          const composing = e.nativeEvent.isComposing || e.keyCode === 229
+          if (shouldSubmitOnEnter(e.key, e.shiftKey, composing, false)) { e.preventDefault(); void save() }
+          if (e.key === 'Escape' && !saving && !composing) onDone()
+        }}
+        className="min-h-0"
+        aria-label="Edit message"
+        disabled={saving}
+        autoFocus
+        onFocus={(e) => e.currentTarget.setSelectionRange(e.currentTarget.value.length, e.currentTarget.value.length)}
+      />
+      <div className="flex items-center gap-2">
+        <Button size="sm" disabled={saving || empty} onClick={() => void save()}>{saving ? <Loader2Icon className="size-4 animate-spin" /> : null}{saving ? 'Saving…' : 'Save'}</Button>
+        <Button size="sm" variant="ghost" disabled={saving} onClick={onDone}>Cancel</Button>
+      </div>
+      {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+    </div>
+  )
+}
+
 function MessageContextMenu({ items, children }: { items: ReactNode; children: ReactElement }) {
   if (!items) return children
   return (
@@ -86,18 +142,22 @@ export function MessageBubble({
   highlightMessageId = null,
   pinnedMessageIds = null,
   onTogglePin,
+  scopeKey,
   onEditMessage,
   onDeleteMessage,
 }: MessageBubbleProps) {
   const touch = useTouchInput()
-  const [saving, setSaving] = useState(false)
-  const [editError, setEditError] = useState<string | null>(null)
   const sender = useUserPresentation(group.senderIdentity)
   const firstMessage = group.messages[0]
-  const [editingId, setEditingId] = useState<number | null>(null)
-  const [editDraft, setEditDraft] = useState('')
+  // With a mouse, a message is edited in place. On touch it is edited in the
+  // conversation's composer, which sits above the keyboard.
+  const composerEditingId = useComposerStore((s) => s.drafts[scopeKey]?.editing?.messageId ?? null)
+  const [inlineEditingId, setInlineEditingId] = useState<number | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<RenderableMessage | null>(null)
   const deleteTrigger = useRef<HTMLElement | null>(null)
+  // Touch: a tap on a message opens its actions (a long press still does too).
+  const [tappedMessageId, setTappedMessageId] = useState<number | null>(null)
+  const pressStartedAt = useRef(0)
   const article = useRef<HTMLElement | null>(null)
   const confirmDelete = (message: RenderableMessage, target: HTMLElement) => {
     deleteTrigger.current = target.getAttribute('aria-label') === 'Delete message' ? target :
@@ -169,33 +229,15 @@ export function MessageBubble({
               const parsed = parseMessageAttachments(message.content)
               const hasText = parsed.text.trim().length > 0
 
-              const isEditing = editingId === message.id
-
-              const submitEdit = async () => {
-                if (saving) return
-                const trimmed = editDraft.trim()
-                if (!trimmed && parsed.attachments.length === 0) return
-                setSaving(true)
-                setEditError(null)
-                try {
-                  await onEditMessage(message, composeMessageWithAttachments(trimmed, parsed.attachments))
-                  setEditingId(null)
-                  setEditDraft('')
-                } catch (error) {
-                  setEditError(error instanceof Error ? error.message : 'Could not save message.')
-                } finally {
-                  setSaving(false)
-                }
-              }
-
-              const cancelEdit = () => {
-                setEditingId(null)
-                setEditDraft('')
-                setEditError(null)
-              }
+              const editingInComposer = composerEditingId === message.id
+              const editingInline = inlineEditingId === message.id
+              const isEditing = editingInComposer || editingInline
 
               const isHighlighted = highlightMessageId != null && message.id === highlightMessageId
-              const startEdit = () => { setEditingId(message.id); setEditDraft(parsed.text); setEditError(null) }
+              const startEdit = () => {
+                if (touch) useComposerStore.getState().startEdit(scopeKey, message.id, parsed.text, parsed.attachments)
+                else setInlineEditingId(message.id)
+              }
               const menuItems = message.deleted || isEditing || !(hasText || canEdit || canDelete || canPin) ? null : <>
                 {hasText ? <DropdownMenuItem onClick={() => {
                   navigator.clipboard.writeText(parsed.text).then(() => toast.success('Copied'), () => toast.error('Could not copy.'))
@@ -209,32 +251,25 @@ export function MessageBubble({
                 <MessageContextMenu key={message.id} items={menuItems}>
                 <div
                   data-message-id={message.id}
-                  className={`group/message relative rounded-md transition-colors ${touch && !message.deleted && !isEditing && (canEdit || canDelete || canPin) ? 'pr-11 min-h-11' : ''} ${
-                    isHighlighted ? 'bg-primary/15 ring-1 ring-primary/40' : ''
+                  // On touch, long-press opens the actions, so nothing reserves space
+                  // beside the text, and text selection would fight the long press.
+                  className={`group/message relative rounded-md transition-colors ${touch && menuItems ? 'select-none data-popup-open:bg-muted/60' : ''} ${
+                    tappedMessageId === message.id ? 'bg-muted/60' : ''} ${
+                    isHighlighted || editingInComposer ? 'bg-primary/15 ring-1 ring-primary/40' : ''
                   }`}
+                  onPointerDown={touch && menuItems ? () => { pressStartedAt.current = Date.now() } : undefined}
+                  onClick={touch && menuItems ? (event) => {
+                    // Links, media and controls keep their own tap; a long press
+                    // already opened the context menu.
+                    if ((event.target as HTMLElement).closest(TAP_THROUGH) || Date.now() - pressStartedAt.current > LONG_PRESS_MS) return
+                    setTappedMessageId(message.id)
+                  } : undefined}
                 >
                   {message.deleted ? (
                     <p className="text-sm italic text-muted-foreground">[message deleted]</p>
-                  ) : isEditing ? (
-                    <div className="space-y-1.5 py-0.5">
-                      <Textarea
-                        value={editDraft}
-                        onChange={(e) => setEditDraft(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (shouldSubmitOnEnter(e.key, e.shiftKey, e.nativeEvent.isComposing || e.keyCode === 229, touch)) { e.preventDefault(); void submitEdit() }
-                          if (e.key === 'Escape' && !saving && !e.nativeEvent.isComposing) cancelEdit()
-                        }}
-                        className="min-h-0"
-                        aria-label="Edit message"
-                        disabled={saving}
-                        autoFocus
-                      />
-                      <div className="flex items-center gap-2">
-                        <Button size="sm" disabled={saving || (!editDraft.trim() && !parsed.attachments.length)} onClick={() => void submitEdit()}>{saving ? <Loader2Icon className="size-4 animate-spin" /> : null}{saving ? 'Saving…' : 'Save'}</Button>
-                        <Button size="sm" variant="ghost" disabled={saving} onClick={cancelEdit}>Cancel</Button>
-                      </div>
-                      {editError ? <p role="alert" className="text-sm text-destructive">{editError}</p> : null}
-                    </div>
+                  ) : editingInline ? (
+                    <InlineEditor text={parsed.text} attachments={parsed.attachments}
+                      onSave={(content) => onEditMessage(message.id, content)} onDone={() => setInlineEditingId(null)} />
                   ) : (
                     <div className="space-y-1.5">
                       <MessageAttachmentList messageKey={`${message.senderIdentity}:${message.sentAt}:${message.id}`} attachments={parsed.attachments} />
@@ -252,18 +287,22 @@ export function MessageBubble({
                       ) : null}
                     </div>
                   )}
-                  {!message.deleted && !isEditing && message.editedAt ? <span className="ml-1 text-xs text-muted-foreground">[edited]</span> : null}
-                  {!isEditing && isPinned ? (
+                  {!message.deleted && message.editedAt ? <span className="ml-1 text-xs text-muted-foreground">[edited]</span> : null}
+                  {isPinned ? (
                     <span className="ml-1 inline-flex items-center gap-0.5 text-xs text-muted-foreground">
                       <PinIcon className="size-3" />
                     </span>
                   ) : null}
 
-                  {!isEditing && !message.deleted && touch && (canEdit || canDelete || canPin) ? (
-                    <DropdownMenu>
-                      <DropdownMenuTrigger render={<Button variant="ghost" size="icon" className="absolute top-0 right-0" aria-label="Message actions" />}><MoreHorizontalIcon className="size-4" /></DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="w-48">{menuItems}</DropdownMenuContent>
-                    </DropdownMenu>
+                  {touch && menuItems ? (
+                    // Opened by a tap on the message; screen readers reach it directly,
+                    // and a keyboard user sees it on focus.
+                    <span className="absolute top-0 right-0">
+                      <DropdownMenu open={tappedMessageId === message.id} onOpenChange={(open) => setTappedMessageId(open ? message.id : null)}>
+                        <DropdownMenuTrigger render={<Button variant="ghost" size="icon" className="sr-only focus-visible:not-sr-only" aria-label="Message actions" />}><MoreHorizontalIcon className="size-4" /></DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-48">{menuItems}</DropdownMenuContent>
+                      </DropdownMenu>
+                    </span>
                   ) : null}
                   {!isEditing && !message.deleted && !touch && (canEdit || canDelete || canPin) ? (
                     <div className="absolute -top-3 right-1 flex items-center gap-0.5 rounded-md border border-border/70 bg-popover/95 p-0.5 opacity-0 shadow-sm backdrop-blur transition-opacity group-hover/message:opacity-100 group-focus-within/message:opacity-100">

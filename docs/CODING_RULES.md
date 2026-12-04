@@ -30,6 +30,15 @@
 - Things with actions (messages, spaces, channels) also open their menu on
   right-click, with the same items as their visible "…" or dropdown menu.
   Links, media and selected text keep the browser's own menu.
+- On touch, per-item actions in long lists (messages) open with a tap on the
+  item (long press works too) instead of a visible button on every item, so
+  nothing reserves space beside the content. Taps on links, media and controls
+  inside the item keep their own behaviour, and the item stays highlighted while
+  its menu is open. Keep an `sr-only focus-visible:not-sr-only` "… actions"
+  button per item so screen readers and keyboards still reach them, and make
+  the item `select-none` (offer Copy in the menu instead). Editing follows the
+  same split: in place with a mouse, in the conversation's composer on touch,
+  where it sits above the on-screen keyboard.
 - No filler descriptions. Only add helper text when it tells the user something
   the title, label or control doesn't: a consequence ("Your other devices will
   be signed out"), why something is disabled, or an error/loading state. Text

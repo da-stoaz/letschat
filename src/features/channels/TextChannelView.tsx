@@ -165,9 +165,7 @@ export function TextChannelView({ channelId }: { channelId: u64 | null }) {
         selfIdentity={selfIdentity}
         unreadCount={unreadCount}
         canDeleteAny={canModerate}
-        onEditMessage={async (message, newContent) => {
-          await reducers.editMessage(message.id, newContent)
-        }}
+        onEditMessage={reducers.editMessage}
         onDeleteMessage={async (message) => {
           setError(null)
           try {
@@ -198,6 +196,7 @@ export function TextChannelView({ channelId }: { channelId: u64 | null }) {
       <ChatComposer
         key={`composer:${scopeKey}`}
         scopeKey={scopeKey}
+        onEdit={reducers.editMessage}
         disabled={readOnlyForMember}
         placeholder={readOnlyForMember ? 'This channel is read-only for members' : `Message #${channel?.name ?? 'channel'}`}
         uploadScope={{ kind: 'channel', channelId }}

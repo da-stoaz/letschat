@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { DownloadIcon, ExternalLinkIcon, FileIcon, ImageIcon, Loader2Icon, MusicIcon, PlayIcon, VideoIcon, XIcon } from 'lucide-react'
+import { DownloadIcon, ExternalLinkIcon, FileIcon, ImageIcon, ImageOffIcon, Loader2Icon, MusicIcon, PlayIcon, VideoIcon, XIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
+import { LazyImage } from './LazyImage'
 import { downloadAttachment } from '@/lib/attachmentDownload'
 import type { ChatMessageAttachment } from '@/types/attachments'
 import { formatFileSize, getAttachmentKind, isTextAttachment } from './attachmentUtils'
@@ -89,7 +91,9 @@ export function AttachmentListItem({ originId, attachment, resolution, thumbnail
               className="relative flex h-56 w-full items-center justify-center cursor-zoom-in focus:outline-none"
               onClick={() => resolution.url && onOpenImage({ url: resolution.url, fileName: attachment.fileName })}
             >
-              {resolution.url ? <img src={resolution.url} alt={attachment.fileName} className="h-full w-full object-contain" /> : <Loader2Icon className="size-7 animate-spin" />}
+              {resolution.url ? <LazyImage src={resolution.url} alt={attachment.fileName} className="h-full w-full object-contain" />
+                : resolution.loading ? <Skeleton aria-label={`Loading ${attachment.fileName}`} className="absolute inset-0 rounded-none motion-reduce:animate-none" />
+                : <ImageOffIcon className="size-7 text-muted-foreground" />}
             </button>
           ) : kind === 'video' ? (
             <div ref={setAnchor} className="grid">
@@ -112,7 +116,7 @@ export function AttachmentListItem({ originId, attachment, resolution, thumbnail
                   }}
                 >
                   {thumbnailUrl && !posterMissing ? (
-                    <img
+                    <LazyImage
                       key={posterAttempt}
                       src={thumbnailUrl}
                       alt=""

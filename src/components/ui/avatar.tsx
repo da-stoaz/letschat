@@ -62,16 +62,32 @@ function AvatarImage({ className, src, ...props }: AvatarPrimitive.Image.Props) 
           ? src
           : undefined
 
+  // While a picture is on its way (signing its URL, then downloading it), a
+  // neutral placeholder covers the initials so they don't flash before it.
+  const [status, setStatus] = React.useState<{ src?: string; value: string } | null>(null)
+  const signing = typeof src === "string" && src.startsWith("uploads/") && signed?.key !== src
+  const downloading = resolvedSrc !== undefined && (status?.src !== resolvedSrc || status.value === "loading")
+  const pending = signing || downloading
+
   return (
-    <AvatarPrimitive.Image
-      data-slot="avatar-image"
-      className={cn(
-        "aspect-square size-full rounded-full object-cover",
-        className
-      )}
-      src={resolvedSrc}
-      {...props}
-    />
+    <>
+      {pending ? (
+        <span aria-hidden="true" data-slot="avatar-pending" className="absolute inset-0 animate-pulse rounded-full bg-muted motion-reduce:animate-none" />
+      ) : null}
+      <AvatarPrimitive.Image
+        data-slot="avatar-image"
+        className={cn(
+          "aspect-square size-full rounded-full object-cover",
+          className
+        )}
+        src={resolvedSrc}
+        {...props}
+        onLoadingStatusChange={(value) => {
+          setStatus({ src: resolvedSrc, value })
+          props.onLoadingStatusChange?.(value)
+        }}
+      />
+    </>
   )
 }
 

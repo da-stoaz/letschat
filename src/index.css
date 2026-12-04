@@ -360,7 +360,6 @@
   [class*='bg-background/'] { background-color: var(--background) !important; }
   [class*='bg-muted/'] { background-color: var(--muted) !important; }
   [class*='backdrop-blur'] { backdrop-filter: none !important; }
-  .attachment-lightbox [class*='bg-black/'] { background-color: black !important; }
   [data-slot='dialog-overlay'], [data-slot='sheet-overlay'] { background: rgb(0 0 0 / 65%); }
 }
 @media (prefers-contrast: more) {

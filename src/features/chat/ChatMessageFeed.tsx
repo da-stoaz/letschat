@@ -54,7 +54,7 @@ export const ChatMessageFeed = forwardRef<ChatMessageFeedHandle, {
   unreadCount?: number
   canDeleteAny?: boolean
   allowEditOwn?: boolean
-  onEditMessage?: (message: RenderableMessage, newContent: string) => Promise<void> | void
+  onEditMessage: (messageId: number, content: string) => Promise<void> | void
   onDeleteMessage: (message: RenderableMessage) => Promise<void> | void
   scrollToBottomToken?: number
   pinnedMessageIds?: Set<number> | null
@@ -332,7 +332,8 @@ export const ChatMessageFeed = forwardRef<ChatMessageFeedHandle, {
                   highlightMessageId={highlightedId}
                   pinnedMessageIds={pinnedMessageIds}
                   onTogglePin={onTogglePin}
-                  onEditMessage={onEditMessage ?? (() => undefined)}
+                  scopeKey={scopeKey}
+                  onEditMessage={onEditMessage}
                   onDeleteMessage={onDeleteMessage}
                 />
               )}
