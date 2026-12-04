@@ -62,6 +62,11 @@ function formatTimestamp(iso: string): string {
  * Right-click (long-press) a message for its actions. Links, media and selected
  * text keep the browser's own menu (open in new tab, save image, copy).
  */
+/** Taps on these keep their own behaviour instead of opening the message menu. */
+const TAP_THROUGH = 'a, button, input, textarea, img, video, audio, [role="button"], [role="menuitem"]'
+/** Matches the context menu's long-press delay; a press this long is not a tap. */
+const LONG_PRESS_MS = 450
+
 function MessageContextMenu({ items, children }: { items: ReactNode; children: ReactElement }) {
   if (!items) return children
   return (
@@ -98,6 +103,9 @@ export function MessageBubble({
   const [editDraft, setEditDraft] = useState('')
   const [deleteTarget, setDeleteTarget] = useState<RenderableMessage | null>(null)
   const deleteTrigger = useRef<HTMLElement | null>(null)
+  // Touch: a tap on a message opens its actions (a long press still does too).
+  const [tappedMessageId, setTappedMessageId] = useState<number | null>(null)
+  const pressStartedAt = useRef(0)
   const article = useRef<HTMLElement | null>(null)
   const confirmDelete = (message: RenderableMessage, target: HTMLElement) => {
     deleteTrigger.current = target.getAttribute('aria-label') === 'Delete message' ? target :
@@ -211,9 +219,17 @@ export function MessageBubble({
                   data-message-id={message.id}
                   // On touch, long-press opens the actions, so nothing reserves space
                   // beside the text, and text selection would fight the long press.
-                  className={`group/message relative rounded-md transition-colors ${touch && menuItems ? 'select-none' : ''} ${
+                  className={`group/message relative rounded-md transition-colors ${touch && menuItems ? 'select-none data-popup-open:bg-muted/60' : ''} ${
+                    tappedMessageId === message.id ? 'bg-muted/60' : ''} ${
                     isHighlighted ? 'bg-primary/15 ring-1 ring-primary/40' : ''
                   }`}
+                  onPointerDown={touch && menuItems ? () => { pressStartedAt.current = Date.now() } : undefined}
+                  onClick={touch && menuItems ? (event) => {
+                    // Links, media and controls keep their own tap; a long press
+                    // already opened the context menu.
+                    if ((event.target as HTMLElement).closest(TAP_THROUGH) || Date.now() - pressStartedAt.current > LONG_PRESS_MS) return
+                    setTappedMessageId(message.id)
+                  } : undefined}
                 >
                   {message.deleted ? (
                     <p className="text-sm italic text-muted-foreground">[message deleted]</p>
@@ -262,10 +278,10 @@ export function MessageBubble({
                   ) : null}
 
                   {touch && menuItems ? (
-                    // Long-press covers sighted touch use. Screen readers still reach
-                    // the actions here, and a keyboard user sees it on focus.
+                    // Opened by a tap on the message; screen readers reach it directly,
+                    // and a keyboard user sees it on focus.
                     <span className="absolute top-0 right-0">
-                      <DropdownMenu>
+                      <DropdownMenu open={tappedMessageId === message.id} onOpenChange={(open) => setTappedMessageId(open ? message.id : null)}>
                         <DropdownMenuTrigger render={<Button variant="ghost" size="icon" className="sr-only focus-visible:not-sr-only" aria-label="Message actions" />}><MoreHorizontalIcon className="size-4" /></DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="w-48">{menuItems}</DropdownMenuContent>
                       </DropdownMenu>
