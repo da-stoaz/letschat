@@ -173,9 +173,6 @@ export function GroupView({ groupId }: { groupId: number }) {
         selfIdentity={selfIdentity}
         canDeleteAny={isOwner}
         allowEditOwn
-        onEditMessage={async (message, newContent) => {
-          await reducers.editGroupMessage(message.id, newContent)
-        }}
         onDeleteMessage={async (message) => {
           await reducers.deleteGroupMessage(message.id)
         }}
@@ -185,6 +182,9 @@ export function GroupView({ groupId }: { groupId: number }) {
       <ChatComposer
         key={`composer:${scopeKey}`}
         scopeKey={scopeKey}
+        onEdit={async (messageId, content) => {
+          await reducers.editGroupMessage(messageId, content)
+        }}
         placeholder={`Message ${label}`}
         uploadScope={{ kind: 'group', groupId }}
         typingScopeKey={scopeKey}
