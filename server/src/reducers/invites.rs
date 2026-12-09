@@ -6,6 +6,7 @@ use crate::helpers::{
     require_account, require_invite_permission,
 };
 use crate::permissions::{require_standing, MANAGE_INVITES};
+use crate::limits::{rate_limit, Bucket};
 use crate::schema::*;
 
 fn invite_is_active(ctx: &ReducerContext, invite: &Invite) -> bool {
@@ -103,6 +104,7 @@ pub fn create_invite(
     allowed_usernames: Vec<String>,
 ) -> Result<(), String> {
     require_account(ctx)?;
+    rate_limit(ctx, Bucket::Create)?;
     require_invite_permission(ctx, server_id, ctx.sender())?;
     assert_or_err(
         ctx.db.server().id().find(server_id).is_some(),
@@ -166,6 +168,7 @@ pub fn create_invite(
 #[spacetimedb::reducer]
 pub fn use_invite(ctx: &ReducerContext, token: String) -> Result<(), String> {
     require_account(ctx)?;
+    rate_limit(ctx, Bucket::Contact)?;
 
     let mut invite_row = ctx
         .db
@@ -297,6 +300,7 @@ pub fn send_dm_server_invite(
     server_id: u64,
 ) -> Result<(), String> {
     require_account(ctx)?;
+    rate_limit(ctx, Bucket::Contact)?;
     require_invite_permission(ctx, server_id, ctx.sender())?;
     assert_or_err(
         ctx.db.server().id().find(server_id).is_some(),

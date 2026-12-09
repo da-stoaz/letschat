@@ -4,6 +4,7 @@ use crate::helpers::{
     assert_or_err, audit, has_member_role, is_banned, join_request_key, member_key, require_account,
 };
 use crate::permissions::{require_permission, MANAGE_JOIN_REQUESTS};
+use crate::limits::{rate_limit, Bucket};
 use crate::schema::*;
 
 /// A non-member asks to join a discoverable, invite-only space. Only valid for a
@@ -13,6 +14,7 @@ use crate::schema::*;
 #[spacetimedb::reducer]
 pub fn request_to_join(ctx: &ReducerContext, server_id: u64) -> Result<(), String> {
     require_account(ctx)?;
+    rate_limit(ctx, Bucket::Contact)?;
     let caller = ctx.sender();
 
     let server_row = ctx

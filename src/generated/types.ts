@@ -259,6 +259,12 @@ export const PresenceState = __t.object("PresenceState", {
 });
 export type PresenceState = __Infer<typeof PresenceState>;
 
+export const RateLimit = __t.object("RateLimit", {
+  key: __t.string(),
+  tatMicros: __t.i64(),
+});
+export type RateLimit = __Infer<typeof RateLimit>;
+
 export const ReadState = __t.object("ReadState", {
   readKey: __t.string(),
   scopeKey: __t.string(),

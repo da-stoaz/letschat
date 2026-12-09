@@ -2,6 +2,7 @@ use spacetimedb::{ReducerContext, Table};
 
 use crate::helpers::{assert_or_err, audit, find_channel, next_id, require_account};
 use crate::permissions::{ensure_moderator_role, require_permission, set_channel_restriction, MANAGE_CHANNELS};
+use crate::limits::{rate_limit, Bucket};
 use crate::schema::*;
 use crate::storage_refs::{message_owner_key, remove_references};
 
@@ -162,6 +163,7 @@ pub fn create_channel(
     moderator_only: bool,
 ) -> Result<(), String> {
     require_account(ctx)?;
+    rate_limit(ctx, Bucket::Create)?;
     require_permission(ctx, server_id, MANAGE_CHANNELS)?;
     assert_or_err(
         (1..=100).contains(&name.len()),

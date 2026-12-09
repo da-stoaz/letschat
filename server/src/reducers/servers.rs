@@ -5,6 +5,7 @@ use crate::helpers::{
     remove_member_traces, require_account, require_member_role, require_system_admin,
 };
 use crate::permissions::{ensure_moderator_role, remove_space_roles, require_owner, require_permission, MANAGE_SPACE};
+use crate::limits::{rate_limit, Bucket};
 use crate::schema::*;
 use crate::storage_refs::{icon_owner_key, remove_references, sync_icon_reference};
 
@@ -16,6 +17,7 @@ const MAX_DISCOVERABLE_PER_OWNER: usize = 10;
 #[spacetimedb::reducer]
 pub fn create_server(ctx: &ReducerContext, name: String) -> Result<(), String> {
     require_account(ctx)?;
+    rate_limit(ctx, Bucket::Create)?;
     assert_or_err(
         (2..=100).contains(&name.len()),
         "server name must be 2-100 chars",
@@ -250,6 +252,7 @@ pub fn admin_unlist_server(ctx: &ReducerContext, server_id: u64) -> Result<(), S
 #[spacetimedb::reducer]
 pub fn join_discoverable_server(ctx: &ReducerContext, server_id: u64) -> Result<(), String> {
     require_account(ctx)?;
+    rate_limit(ctx, Bucket::Contact)?;
     let caller = ctx.sender();
 
     let server_row = ctx

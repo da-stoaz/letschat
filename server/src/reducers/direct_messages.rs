@@ -3,6 +3,7 @@ use spacetimedb::{Identity, ReducerContext, Table};
 use crate::helpers::{
     assert_or_err, find_friend_row, has_block_either_direction, next_id, require_account,
 };
+use crate::limits::{rate_limit, Bucket};
 use crate::schema::*;
 use crate::storage_refs::{
     AttachmentScope, direct_message_owner_key, remove_references, sync_message_references,
@@ -15,6 +16,7 @@ pub fn send_direct_message(
     content: String,
 ) -> Result<(), String> {
     require_account(ctx)?;
+    rate_limit(ctx, Bucket::Message)?;
     assert_or_err(
         (1..=4000).contains(&content.len()),
         "message must be 1-4000 chars",
@@ -59,6 +61,7 @@ pub fn edit_direct_message(
     new_content: String,
 ) -> Result<(), String> {
     require_account(ctx)?;
+    rate_limit(ctx, Bucket::Message)?;
     assert_or_err(
         (1..=4000).contains(&new_content.len()),
         "message must be 1-4000 chars",

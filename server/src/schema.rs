@@ -87,6 +87,17 @@ pub struct ArchiveService {
     pub service_identity: Identity,
 }
 
+/// Per-account rate-limit state, one row per account and bucket (see
+/// `limits.rs`). Private bookkeeping, never read by clients.
+#[spacetimedb::table(accessor = rate_limit)]
+pub struct RateLimit {
+    /// `<identity hex>:<bucket>`
+    #[primary_key]
+    pub key: String,
+    /// GCRA theoretical arrival time, micros since the Unix epoch.
+    pub tat_micros: i64,
+}
+
 /// Module-managed id allocation for the `#[auto_inc]` tables, keyed by table
 /// name (`"message"`, `"server"`, …).
 ///

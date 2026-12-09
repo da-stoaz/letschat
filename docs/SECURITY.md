@@ -60,6 +60,15 @@ is one more reason the CSP above matters.
   share one CGNAT or VPN address. Confirmation and reset mails are also capped
   at three per account per hour, at least 60 seconds apart. Only the adjacent
   private/loopback proxy is trusted for forwarded headers.
+- Signed-in accounts are rate-limited inside the SpacetimeDB module
+  (`server/src/limits.rs`), since clients call reducers directly and the
+  per-IP limits above never see that traffic. Each account has three buckets:
+  sending and editing messages (burst 20, then one per second), reaching other
+  people (friend requests, DM space invites, join requests, joining spaces,
+  groups; burst 20, then one per 15 s), and creating spaces, channels, invite
+  links and roles (burst 30, then one per 10 s). A refused call rolls back, so
+  it stores nothing and does not extend the wait. Presence and typing updates
+  are not limited: they overwrite a row per user and the client throttles them.
 - Application access tokens live for one hour and refresh tokens for seven
   days. A per-account token generation immediately invalidates older HTTP
   sessions after a credential change.

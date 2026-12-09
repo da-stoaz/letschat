@@ -5,6 +5,7 @@ use spacetimedb::{Identity, ReducerContext, Table};
 
 use crate::helpers::{assert_or_err, audit, find_channel, next_id, require_account, require_system_admin};
 use crate::permissions::*;
+use crate::limits::{rate_limit, Bucket};
 use crate::schema::*;
 
 fn find_role(ctx: &ReducerContext, role_id: u64) -> Result<SpaceRole, String> {
@@ -56,6 +57,7 @@ pub fn create_space_role(
     permissions: u64,
 ) -> Result<(), String> {
     require_account(ctx)?;
+    rate_limit(ctx, Bucket::Create)?;
     let actor = require_permission(ctx, server_id, MANAGE_ROLES)?;
     let name = name.trim().to_string();
     let color = normalize_color(color);

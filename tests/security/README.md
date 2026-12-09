@@ -54,6 +54,7 @@ Vitest projects and therefore also requires SpacetimeDB.
 | Revocation | suspension and minimum token generation on reducers |
 | Archive rebuild | worker-only restore boundary and collision-free post-rebuild ids |
 | Social lookup | server-side friend lookup and invalid/self targets |
+| Rate limits | per-account message burst, refused calls store nothing |
 
 ## Extend
 
