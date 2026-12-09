@@ -60,6 +60,14 @@ export const ChannelKind = __t.enum("ChannelKind", {
 });
 export type ChannelKind = __Infer<typeof ChannelKind>;
 
+export const ChannelRoleAccess = __t.object("ChannelRoleAccess", {
+  accessKey: __t.string(),
+  channelId: __t.u64(),
+  roleId: __t.u64(),
+  serverId: __t.u64(),
+});
+export type ChannelRoleAccess = __Infer<typeof ChannelRoleAccess>;
+
 export const ClientConnection = __t.object("ClientConnection", {
   connectionId: __t.connectionId(),
   identity: __t.identity(),
@@ -295,12 +303,44 @@ export const ServerMember = __t.object("ServerMember", {
 });
 export type ServerMember = __Infer<typeof ServerMember>;
 
+export const SpaceAuditEntry = __t.object("SpaceAuditEntry", {
+  id: __t.u64(),
+  serverId: __t.u64(),
+  actorIdentity: __t.identity(),
+  action: __t.string(),
+  targetIdentity: __t.option(__t.identity()),
+  targetUsername: __t.option(__t.string()),
+  detail: __t.option(__t.string()),
+  createdAt: __t.timestamp(),
+});
+export type SpaceAuditEntry = __Infer<typeof SpaceAuditEntry>;
+
 // The tagged union or sum type for the algebraic type `SpaceCreatePolicy`.
 export const SpaceCreatePolicy = __t.enum("SpaceCreatePolicy", {
   Anyone: __t.unit(),
   AdminsOnly: __t.unit(),
 });
 export type SpaceCreatePolicy = __Infer<typeof SpaceCreatePolicy>;
+
+export const SpaceMemberRole = __t.object("SpaceMemberRole", {
+  assignmentKey: __t.string(),
+  roleId: __t.u64(),
+  serverId: __t.u64(),
+  userIdentity: __t.identity(),
+});
+export type SpaceMemberRole = __Infer<typeof SpaceMemberRole>;
+
+export const SpaceRole = __t.object("SpaceRole", {
+  id: __t.u64(),
+  serverId: __t.u64(),
+  name: __t.string(),
+  color: __t.option(__t.string()),
+  permissions: __t.u64(),
+  position: __t.u32(),
+  legacyModerator: __t.bool(),
+  createdAt: __t.timestamp(),
+});
+export type SpaceRole = __Infer<typeof SpaceRole>;
 
 export const StorageCleanupBatch = __t.object("StorageCleanupBatch", {
   requester: __t.identity(),

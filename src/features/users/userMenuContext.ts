@@ -1,6 +1,5 @@
 import { createContext, type ReactNode } from 'react'
 import type { ServerMemberWithUser } from '../../stores/membersStore'
-import type { Role } from '../../types/domain'
 
 /**
  * The open space, so a user menu anywhere inside it (member panel, chat
@@ -9,7 +8,7 @@ import type { Role } from '../../types/domain'
  */
 export interface SpaceMenu {
   members: ServerMemberWithUser[]
-  selfRole: Role | null
+  serverId: number
   onKick: (member: ServerMemberWithUser) => void
   onBan: (member: ServerMemberWithUser) => void
   onTimeout: (member: ServerMemberWithUser) => void

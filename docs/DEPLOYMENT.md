@@ -313,6 +313,35 @@ every ten seconds until the module and credentials are ready. No token copying
 or admin login is required. `SPACETIMEDB_SERVICE_TOKEN` remains an optional
 explicit override. Missing credentials or failed setup are logged and retried.
 
+The publisher token is needed only to pin the issuer the first time (or to pin
+a changed `SPACETIME_OIDC_ISSUER`). Every other admin call core-api makes
+(account access, admin role sync, space-create policy, archive-worker
+registration, attachment cleanup) is signed with core-api's own control-plane
+token: subject `letschat:control-plane`, which the module treats as an instance
+admin once that issuer is pinned. It needs no chat account, so admin operations
+no longer depend on an administrator having signed into the client.
+
+### Audit log
+
+The module logs every change to a space and every instance-admin action to
+`docker compose logs spacetimedb` (or `spacetime logs`), one line each:
+`audit space=<id> action=member.ban actor=<identity> target=<identity> detail="spam"`
+and `admin action=set_user_admin actor=core-api target=<identity> is_admin=true`.
+Space owners and moderators see the same changes for their space under
+Space settings → Audit log, which keeps the newest 500 entries per space.
+That in-app log is not part of the cold archive, so an archive rebuild starts
+it empty; the container log keeps whatever your log retention keeps.
+
+### Space roles
+
+Spaces have custom roles (Space settings → Roles), and channels can be
+restricted to chosen roles. On the first start after the upgrade, core-api
+gives every existing space a built-in Moderator role, assigns it to the current
+moderators, and restricts each moderator-only channel to it (`migrate_space_roles`;
+the `admin action=migrate_space_roles` log line confirms it). Nothing changes
+for members in between. Roles and channel access are archived and restored by
+an archive rebuild like the rest of a space.
+
 The publisher receives the reserved `@module-owner` admin row at module init.
 Public registrations never receive admin just for arriving first. Until the
 issuer is pinned, new chat registrations are rejected; existing accounts keep
@@ -525,8 +554,8 @@ unset those env vars on the next deploy.
 
 The separate SpacetimeDB module owner is seeded during publish and is the only
 initial chat-domain admin. Normal registrations are never promoted implicitly;
-core-api forwards the configured human administrator's explicit role through
-the owner credential.
+core-api forwards the configured human administrator's explicit role with its
+control-plane token.
 
 ## Service / Env Reference
 
@@ -609,9 +638,9 @@ deletion claims only for keys that have no reference; every reference-writing
 reducer rejects claimed keys. Core API deletes only claims returned by the
 protected view together with its authorization/readiness sentinel. If
 SpacetimeDB, MinIO, or the admin credential is unavailable, cleanup stops and
-retains the registry row for retry. `SPACETIMEDB_SERVICE_TOKEN` or a synchronized
-chat-domain admin is therefore required for cleanup, but an outage cannot make
-the collector guess and delete live data.
+retains the registry row for retry. Cleanup runs with core-api's control-plane
+token once the issuer is pinned, and an outage cannot make the collector guess
+and delete live data.
 
 Video posters are rendered by core-api in the background (`VideoThumbnailWorker`):
 one job at a time, below-normal priority, a 30-second budget per job, three

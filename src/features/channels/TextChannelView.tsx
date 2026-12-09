@@ -7,7 +7,8 @@ import { useMembersStore } from '../../stores/membersStore'
 import { useMessagesStore } from '../../stores/messagesStore'
 import { usePinsStore } from '../../stores/pinsStore'
 import { useUiStore } from '../../stores/uiStore'
-import { useServerRole } from '../../hooks/useServerRole'
+import { useSpaceStanding } from '../../hooks/useSpaceStanding'
+import { hasPermission, MANAGE_MESSAGES } from '../../lib/permissions'
 import { warnOnce } from '../../lib/devWarnings'
 import { loadChannelMessage, loadOlderChannelMessages } from '../../lib/spacetimedb/history'
 import { ChatMessageFeed, type ChatMessageFeedHandle } from '../chat/ChatMessageFeed'
@@ -88,9 +89,8 @@ export function TextChannelView({ channelId }: { channelId: u64 | null }) {
     [channelId, channelsByServer],
   )
 
-  const role = useServerRole(channel?.serverId ?? null)
-  const canModerate = role === 'Owner' || role === 'Moderator'
-  const readOnlyForMember = Boolean(channel?.moderatorOnly && role === 'Member')
+  // Restricted channels only reach members allowed in, so no read-only state here.
+  const canModerate = hasPermission(useSpaceStanding(channel?.serverId ?? null), MANAGE_MESSAGES)
   const memberCount = channel?.serverId ? (membersByServer[channel.serverId] ?? []).length : 0
   const unreadCount = channelId === null ? 0 : (unreadByChannel[channelId] ?? 0)
   const typingScopeKey = `channel:${channelId}`
@@ -120,7 +120,7 @@ export function TextChannelView({ channelId }: { channelId: u64 | null }) {
           <HashIcon className="size-4 text-muted-foreground" />
           <strong className="truncate font-medium">{channel?.name ?? `channel-${channelId}`}</strong>
           <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">{memberCount} members</span>
-          {channel?.moderatorOnly ? <Badge variant="secondary" className="hidden sm:inline-flex">Moderator only</Badge> : null}
+          {channel?.moderatorOnly ? <Badge variant="secondary" className="hidden sm:inline-flex">Restricted</Badge> : null}
         </div>
         <div className="flex shrink-0 items-center gap-1">
           {compact ? <DropdownMenu>
@@ -197,8 +197,7 @@ export function TextChannelView({ channelId }: { channelId: u64 | null }) {
         key={`composer:${scopeKey}`}
         scopeKey={scopeKey}
         onEdit={reducers.editMessage}
-        disabled={readOnlyForMember}
-        placeholder={readOnlyForMember ? 'This channel is read-only for members' : `Message #${channel?.name ?? 'channel'}`}
+        placeholder={`Message #${channel?.name ?? 'channel'}`}
         uploadScope={{ kind: 'channel', channelId }}
         typingScopeKey={typingScopeKey}
         typingIdentity={selfIdentity}

@@ -1,9 +1,10 @@
-use spacetimedb::{ReducerContext, Table};
+use spacetimedb::{log, ReducerContext, Table};
 
 use crate::helpers::{
-    assert_or_err, has_member_role, is_banned, is_system_admin, member_key, next_id,
-    remove_member_traces, require_account, require_member_role, require_owner, require_system_admin,
+    actor_label, assert_or_err, audit, has_member_role, is_banned, is_system_admin, member_key, next_id,
+    remove_member_traces, require_account, require_member_role, require_system_admin,
 };
+use crate::permissions::{ensure_moderator_role, remove_space_roles, require_owner, require_permission, MANAGE_SPACE};
 use crate::schema::*;
 use crate::storage_refs::{icon_owner_key, remove_references, sync_icon_reference};
 
@@ -80,6 +81,8 @@ pub fn create_server(ctx: &ReducerContext, name: String) -> Result<(), String> {
         moderator_only: false,
     });
 
+    ensure_moderator_role(ctx, server_id);
+    audit(ctx, server_id, "space.create", None, None);
     Ok(())
 }
 
@@ -90,7 +93,7 @@ pub fn rename_server(ctx: &ReducerContext, server_id: u64, new_name: String) -> 
         (2..=100).contains(&new_name.len()),
         "server name must be 2-100 chars",
     )?;
-    require_owner(ctx, server_id, ctx.sender())?;
+    require_permission(ctx, server_id, MANAGE_SPACE)?;
 
     let mut server_row = ctx
         .db
@@ -98,8 +101,9 @@ pub fn rename_server(ctx: &ReducerContext, server_id: u64, new_name: String) -> 
         .id()
         .find(server_id)
         .ok_or_else(|| "server not found".to_string())?;
-    server_row.name = new_name;
+    server_row.name = new_name.clone();
     ctx.db.server().id().update(server_row);
+    audit(ctx, server_id, "space.rename", None, Some(new_name));
     Ok(())
 }
 
@@ -110,7 +114,7 @@ pub fn set_server_invite_policy(
     invite_policy: InvitePolicy,
 ) -> Result<(), String> {
     require_account(ctx)?;
-    require_owner(ctx, server_id, ctx.sender())?;
+    require_permission(ctx, server_id, MANAGE_SPACE)?;
 
     let mut server_row = ctx
         .db
@@ -118,8 +122,13 @@ pub fn set_server_invite_policy(
         .id()
         .find(server_id)
         .ok_or_else(|| "server not found".to_string())?;
+    let policy_name = match invite_policy {
+        InvitePolicy::Everyone => "everyone",
+        InvitePolicy::ModeratorsOnly => "moderators",
+    };
     server_row.invite_policy = invite_policy;
     ctx.db.server().id().update(server_row);
+    audit(ctx, server_id, "space.invite_policy", None, Some(policy_name.to_string()));
     Ok(())
 }
 
@@ -134,7 +143,7 @@ pub fn set_server_discovery(
     description: Option<String>,
 ) -> Result<(), String> {
     require_account(ctx)?;
-    require_owner(ctx, server_id, ctx.sender())?;
+    require_permission(ctx, server_id, MANAGE_SPACE)?;
 
     let normalized_description = description
         .map(|value| value.trim().to_string())
@@ -169,6 +178,7 @@ pub fn set_server_discovery(
     server_row.is_discoverable = is_discoverable;
     server_row.description = normalized_description;
     ctx.db.server().id().update(server_row);
+    audit(ctx, server_id, "space.discovery", None, Some(if is_discoverable { "listed" } else { "unlisted" }.to_string()));
     Ok(())
 }
 
@@ -181,7 +191,7 @@ pub fn set_server_tags(
     tags: Vec<String>,
 ) -> Result<(), String> {
     require_account(ctx)?;
-    require_owner(ctx, server_id, ctx.sender())?;
+    require_permission(ctx, server_id, MANAGE_SPACE)?;
 
     let mut normalized: Vec<String> = Vec::new();
     for raw in tags {
@@ -205,8 +215,10 @@ pub fn set_server_tags(
         .id()
         .find(server_id)
         .ok_or_else(|| "server not found".to_string())?;
+    let tag_list = normalized.join(", ");
     server_row.tags = if normalized.is_empty() { None } else { Some(normalized) };
     ctx.db.server().id().update(server_row);
+    audit(ctx, server_id, "space.tags", None, Some(tag_list));
     Ok(())
 }
 
@@ -215,8 +227,7 @@ pub fn set_server_tags(
 /// its membership untouched). The owner can re-list it later.
 #[spacetimedb::reducer]
 pub fn admin_unlist_server(ctx: &ReducerContext, server_id: u64) -> Result<(), String> {
-    require_account(ctx)?;
-    require_system_admin(ctx, ctx.sender())?;
+    require_system_admin(ctx)?;
 
     let mut server_row = ctx
         .db
@@ -227,6 +238,7 @@ pub fn admin_unlist_server(ctx: &ReducerContext, server_id: u64) -> Result<(), S
     if server_row.is_discoverable {
         server_row.is_discoverable = false;
         ctx.db.server().id().update(server_row);
+        audit(ctx, server_id, "space.unlist_by_admin", None, None);
     }
     Ok(())
 }
@@ -280,7 +292,7 @@ pub fn set_server_icon(
     icon_url: Option<String>,
 ) -> Result<(), String> {
     require_account(ctx)?;
-    require_owner(ctx, server_id, ctx.sender())?;
+    require_permission(ctx, server_id, MANAGE_SPACE)?;
 
     let normalized_icon_url = icon_url
         .map(|value| value.trim().to_string())
@@ -313,13 +325,14 @@ pub fn set_server_icon(
     }
     server_row.icon_url = normalized_icon_url;
     ctx.db.server().id().update(server_row);
+    audit(ctx, server_id, "space.icon", None, None);
     Ok(())
 }
 
 #[spacetimedb::reducer]
 pub fn delete_server(ctx: &ReducerContext, server_id: u64) -> Result<(), String> {
     require_account(ctx)?;
-    require_owner(ctx, server_id, ctx.sender())?;
+    require_owner(ctx, server_id)?;
 
     let channel_ids: Vec<u64> = ctx
         .db
@@ -380,6 +393,20 @@ pub fn delete_server(ctx: &ReducerContext, server_id: u64) -> Result<(), String>
     for id in dm_invites {
         ctx.db.dm_server_invite().id().delete(id);
     }
+
+    remove_space_roles(ctx, server_id);
+    let audit_ids: Vec<u64> = ctx
+        .db
+        .space_audit_entry()
+        .server_id()
+        .filter(server_id)
+        .map(|row| row.id)
+        .collect();
+    for id in audit_ids {
+        ctx.db.space_audit_entry().id().delete(id);
+    }
+    // The space's own log goes with it; the operator log keeps the deletion.
+    log::info!("audit space={server_id} action=space.delete actor={}", actor_label(ctx));
 
     remove_references(ctx, &icon_owner_key(server_id));
     ctx.db.server().id().delete(server_id);

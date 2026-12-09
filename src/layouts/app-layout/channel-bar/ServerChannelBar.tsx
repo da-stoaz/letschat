@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { BellIcon, BellOffIcon, ChevronsUpDownIcon, HashIcon, LockIcon, MegaphoneIcon, PlusIcon, ShieldIcon } from 'lucide-react'
-import { canManageChannels } from '../../../lib/permissions'
+import { hasPermission, MANAGE_CHANNELS } from '../../../lib/permissions'
+import { useSpaceStanding } from '../../../hooks/useSpaceStanding'
 import { Badge } from '@/components/ui/badge'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
@@ -32,7 +33,6 @@ function sectionKey(section: string | null): string {
 export function ServerChannelBar({
   activeServer,
   activeChannelId,
-  role,
   channels,
   activeChannelsCount,
   unreadByChannel,
@@ -46,6 +46,7 @@ export function ServerChannelBar({
   onToggleChannelMute,
   onSelectChannel,
 }: ServerChannelBarProps) {
+  const standing = useSpaceStanding(activeServer?.id ?? null)
   const room = useVoiceSessionStore((s) => s.room)
   const joining = useVoiceSessionStore((s) => s.joining)
   const { connectionState } = useLiveKitRoom(room)
@@ -178,7 +179,7 @@ export function ServerChannelBar({
               <ShieldIcon className="size-4" />
               No channels yet
             </div>
-            {role && canManageChannels(role) ? (
+            {hasPermission(standing, MANAGE_CHANNELS) ? (
               <Button size="sm" onClick={onOpenCreateChannel}>
                 <PlusIcon className="size-4" />
                 Create Channel

@@ -20,9 +20,7 @@ pub fn join_voice_channel(ctx: &ReducerContext, channel_id: u64) -> Result<(), S
         .member_key()
         .find(member_key(channel_row.server_id, ctx.sender()))
         .ok_or_else(|| "not a server member".to_string())?;
-    if channel_row.moderator_only {
-        assert_or_err(member.role != Role::Member, "channel is moderator-only")?;
-    }
+    crate::permissions::require_channel_access(ctx, &channel_row, ctx.sender())?;
     // A timeout silences text; it has to silence voice too (BUG_ANALYSIS B13).
     require_not_timed_out(ctx, &member)?;
 

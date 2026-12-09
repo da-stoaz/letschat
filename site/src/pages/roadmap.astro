@@ -169,8 +169,10 @@ const upcoming = [
     goals: [
       "Verify the per-user and instance storage limits and >100 MB multipart uploads on a real deployment behind Cloudflare Tunnel; both shipped in v1.1.",
       "Resumable downloads, and continuing an upload after the app restarts.",
-      "Per-space roles and access management (Discord-style), and per-space storage quotas.",
-      "Drop the core-api↔SpacetimeDB admin-identity coupling; add operator-facing server logging.",
+      "Per-space storage quotas.",
+      "Done: core-api signs its admin calls with its own control-plane identity, so they no longer depend on the publisher token or a signed-in admin account.",
+      "Done: an audit log of every change to a space, in Space settings for owners and moderators and in the server log for operators.",
+      "Done: custom roles per space, with colors, permissions and a ranking, and channels restricted to chosen roles.",
     ],
   },
   {

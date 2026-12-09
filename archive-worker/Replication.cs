@@ -182,6 +182,27 @@ public sealed class Replication(ArchiveDatabase db, ILogger<Replication> logger)
         m => [(long)m.Id, (long)m.GroupId, m.SenderIdentity.ToString(), m.Content, m.SentAt.Micros(), m.EditedAt.Micros()],
         m => [(long)m.Id]);
 
+    private readonly TableReplicator<SpaceRole> _spaceRoles = new(
+        "archive_space_role",
+        ["id", "server_id", "name", "color", "permissions", "position", "legacy_moderator", "created_at"],
+        ["id"],
+        r => [(long)r.Id, (long)r.ServerId, r.Name, r.Color, (long)r.Permissions, (long)r.Position, r.LegacyModerator, r.CreatedAt.Micros()],
+        r => [(long)r.Id]);
+
+    private readonly TableReplicator<SpaceMemberRole> _spaceMemberRoles = new(
+        "archive_space_member_role",
+        ["assignment_key", "role_id", "server_id", "user_identity"],
+        ["assignment_key"],
+        a => [a.AssignmentKey, (long)a.RoleId, (long)a.ServerId, a.UserIdentity.ToString()],
+        a => [a.AssignmentKey]);
+
+    private readonly TableReplicator<ChannelRoleAccess> _channelRoleAccess = new(
+        "archive_channel_role_access",
+        ["access_key", "channel_id", "role_id", "server_id"],
+        ["access_key"],
+        a => [a.AccessKey, (long)a.ChannelId, (long)a.RoleId, (long)a.ServerId],
+        a => [a.AccessKey]);
+
     /// <summary>The SQL queries the worker subscribes to — one per archive view.</summary>
     public static string[] SubscriptionQueries =>
     [
@@ -202,6 +223,9 @@ public sealed class Replication(ArchiveDatabase db, ILogger<Replication> logger)
         "SELECT * FROM archive_group_conversations",
         "SELECT * FROM archive_group_members",
         "SELECT * FROM archive_group_messages",
+        "SELECT * FROM archive_space_roles",
+        "SELECT * FROM archive_space_member_roles",
+        "SELECT * FROM archive_channel_role_access",
         "SELECT * FROM archive_replication_status",
     ];
 
@@ -225,6 +249,9 @@ public sealed class Replication(ArchiveDatabase db, ILogger<Replication> logger)
         Wire(conn, conn.Db.ArchiveGroupConversations, _groups);
         Wire(conn, conn.Db.ArchiveGroupMembers, _groupMembers);
         Wire(conn, conn.Db.ArchiveGroupMessages, _groupMessages);
+        Wire(conn, conn.Db.ArchiveSpaceRoles, _spaceRoles);
+        Wire(conn, conn.Db.ArchiveSpaceMemberRoles, _spaceMemberRoles);
+        Wire(conn, conn.Db.ArchiveChannelRoleAccess, _channelRoleAccess);
     }
 
     /// <summary>
@@ -262,6 +289,9 @@ public sealed class Replication(ArchiveDatabase db, ILogger<Replication> logger)
             Build(conn.Db.ArchiveGroupConversations, _groups),
             Build(conn.Db.ArchiveGroupMembers, _groupMembers),
             Build(conn.Db.ArchiveGroupMessages, _groupMessages),
+            Build(conn.Db.ArchiveSpaceRoles, _spaceRoles),
+            Build(conn.Db.ArchiveSpaceMemberRoles, _spaceMemberRoles),
+            Build(conn.Db.ArchiveChannelRoleAccess, _channelRoleAccess),
         };
 
         // GUARD: the archive_* views are gated on this worker's identity being

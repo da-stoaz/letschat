@@ -14,7 +14,7 @@ use std::collections::HashSet;
 
 use spacetimedb::{Identity, ProcedureContext, Timestamp, TxContext, log};
 
-use crate::helpers::require_channel_access;
+use crate::permissions::require_channel_access;
 use crate::schema::*;
 use crate::views::RECENT_MESSAGE_WINDOW;
 

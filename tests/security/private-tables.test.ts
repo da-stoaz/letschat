@@ -24,6 +24,7 @@ const PRIVATE_TABLES = [
   'read_state',
   'server',
   'server_member',
+  'space_audit_entry',
   'typing_state',
   'user',
   'voice_participant',

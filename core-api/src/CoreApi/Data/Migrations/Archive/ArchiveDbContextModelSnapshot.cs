@@ -121,6 +121,31 @@ namespace CoreApi.Data.Migrations.Archive
                     b.ToTable("archive_channel");
                 });
 
+            modelBuilder.Entity("CoreApi.Data.Archive.ArchiveChannelRoleAccess", b =>
+                {
+                    b.Property<string>("AccessKey")
+                        .HasColumnType("text")
+                        .HasColumnName("access_key");
+
+                    b.Property<long>("ChannelId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("channel_id");
+
+                    b.Property<long>("RoleId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("role_id");
+
+                    b.Property<long>("ServerId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("server_id");
+
+                    b.HasKey("AccessKey");
+
+                    b.HasIndex("ServerId");
+
+                    b.ToTable("archive_channel_role_access");
+                });
+
             modelBuilder.Entity("CoreApi.Data.Archive.ArchiveDirectMessage", b =>
                 {
                     b.Property<long>("Id")
@@ -579,6 +604,74 @@ namespace CoreApi.Data.Migrations.Archive
                     b.HasIndex("ServerId");
 
                     b.ToTable("archive_server_member");
+                });
+
+            modelBuilder.Entity("CoreApi.Data.Archive.ArchiveSpaceMemberRole", b =>
+                {
+                    b.Property<string>("AssignmentKey")
+                        .HasColumnType("text")
+                        .HasColumnName("assignment_key");
+
+                    b.Property<long>("RoleId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("role_id");
+
+                    b.Property<long>("ServerId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("server_id");
+
+                    b.Property<string>("UserIdentity")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("user_identity");
+
+                    b.HasKey("AssignmentKey");
+
+                    b.HasIndex("ServerId");
+
+                    b.ToTable("archive_space_member_role");
+                });
+
+            modelBuilder.Entity("CoreApi.Data.Archive.ArchiveSpaceRole", b =>
+                {
+                    b.Property<long>("Id")
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Color")
+                        .HasColumnType("text")
+                        .HasColumnName("color");
+
+                    b.Property<long>("CreatedAt")
+                        .HasColumnType("bigint")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("LegacyModerator")
+                        .HasColumnType("boolean")
+                        .HasColumnName("legacy_moderator");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<long>("Permissions")
+                        .HasColumnType("bigint")
+                        .HasColumnName("permissions");
+
+                    b.Property<long>("Position")
+                        .HasColumnType("bigint")
+                        .HasColumnName("position");
+
+                    b.Property<long>("ServerId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("server_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ServerId");
+
+                    b.ToTable("archive_space_role");
                 });
 
             modelBuilder.Entity("CoreApi.Data.Archive.ArchiveUser", b =>

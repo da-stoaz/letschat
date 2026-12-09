@@ -93,7 +93,7 @@ describe('self-targeting cannot orphan a space', () => {
 
     await expect(heir.call('rename_server', [serverId, uniqueName('mine')])).resolves.toBeUndefined()
     await expect(owner.call('rename_server', [serverId, uniqueName('nope')])).rejects.toThrow(
-      /owner permission required/,
+      /insufficient permissions/,
     )
   })
 })

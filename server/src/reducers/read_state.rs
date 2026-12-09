@@ -2,9 +2,10 @@ use spacetimedb::{Identity, ReducerContext, Table};
 
 use crate::helpers::{
     assert_or_err, find_channel, find_friend_row, normalize_identity_string, ordered_pair,
-    require_account, require_channel_access,
+    require_account,
 };
 use crate::reducers::groups::{group_scope_key, is_group_member};
+use crate::permissions::require_channel_access;
 use crate::schema::*;
 
 fn upsert_read_state(ctx: &ReducerContext, scope_key: String) {

@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 
 namespace CoreApi.Tests.IntegrationTests;
@@ -113,6 +114,10 @@ public sealed class SpacetimeBootstrapTests : IDisposable
 
         var register = await stub.WaitForAsync("set_archive_service_identity");
         Assert.Contains($"0x{workerIdentity}", register.Body);
+
+        // Once pinned, the control plane moves spaces onto roles.
+        var migrate = await stub.WaitForAsync("migrate_space_roles");
+        Assert.NotEqual("Bearer eyJ.owner.token", migrate.Authorization);
     }
 
     [Fact]
@@ -227,6 +232,7 @@ public sealed class SpacetimeBootstrapTests : IDisposable
     {
         private readonly ConcurrentDictionary<string, TaskCompletionSource<Call>> _calls = new();
         public bool RejectFirstPin { get; init; }
+        private volatile bool _pinned;
         public int PinAttempts;
         public int StorageRebuildCalls;
         public ConcurrentQueue<Call> ArchiveCalls { get; } = new();
@@ -244,6 +250,19 @@ public sealed class SpacetimeBootstrapTests : IDisposable
             var marker = path.LastIndexOf("/call/", StringComparison.Ordinal);
             if (marker >= 0)
             {
+                // A fresh module has no control plane until the owner pins the
+                // issuer, so it refuses core-api's own token for the first pin.
+                if (path.EndsWith("/set_trusted_issuer", StringComparison.Ordinal)
+                    && request.Headers.Authorization?.Parameter is { } bearer
+                    && bearer.Split('.')[0].Length > 3
+                    && new JsonWebToken(bearer).Subject == SpacetimeTokenService.ControlPlaneSubject
+                    && !_pinned)
+                {
+                    return new HttpResponseMessage((HttpStatusCode)530)
+                    {
+                        Content = new StringContent("instance admin permission required"),
+                    };
+                }
                 if (path.EndsWith("/set_trusted_issuer", StringComparison.Ordinal)
                     && Interlocked.Increment(ref PinAttempts) == 1 && RejectFirstPin)
                 {
@@ -252,6 +271,7 @@ public sealed class SpacetimeBootstrapTests : IDisposable
                 var body = request.Content is null
                     ? string.Empty
                     : await request.Content.ReadAsStringAsync(cancellationToken);
+                if (path.EndsWith("/set_trusted_issuer", StringComparison.Ordinal)) _pinned = true;
                 if (path.EndsWith("/rebuild_storage_references", StringComparison.Ordinal))
                     Interlocked.Increment(ref StorageRebuildCalls);
                 if (path.EndsWith("/set_archive_service_identity", StringComparison.Ordinal))

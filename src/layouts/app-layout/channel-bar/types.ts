@@ -1,6 +1,6 @@
 import type { SpaceAction } from '../SpaceMenu'
 import type { UserPresenceStatus } from '../../../hooks/useUserPresentation'
-import type { Channel, Identity, Role, Server, VoiceParticipant } from '../../../types/domain'
+import type { Channel, Identity, Server, VoiceParticipant } from '../../../types/domain'
 
 export interface DmContact {
   identity: string
@@ -17,7 +17,6 @@ export interface ChannelBarProps {
   activeServerId: number | null
   activeServer: Server | null
   activeChannelId: number | null
-  role: Role | null
   channels: Channel[]
   activeChannelsCount: number
   unreadByChannel: Record<number, number>
@@ -44,7 +43,6 @@ export interface ChannelBarProps {
 export interface ServerChannelBarProps {
   activeServer: Server | null
   activeChannelId: number | null
-  role: Role | null
   channels: Channel[]
   activeChannelsCount: number
   unreadByChannel: Record<number, number>

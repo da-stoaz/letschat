@@ -17,7 +17,8 @@ import {
 } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import type { ServerMemberWithUser } from '../../stores/membersStore'
-import type { Role } from '../../types/domain'
+import type { SpaceRole } from '../../types/domain'
+import { useSpaceRolesStore } from '../../stores/spaceRolesStore'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -29,13 +30,14 @@ import type { MemberActionModal } from './types'
 import { UserContextMenu, UserMenuButton } from '../users/UserMenu'
 
 type MembersTabProps = {
+  serverId: number
   sortedMembers: ServerMemberWithUser[]
   selfIdentity: string | null
-  canModerateMembers: boolean
+  canSeeBans: boolean
   onSetMemberAction: (action: MemberActionModal) => void
 }
 
-const ROLE_PRIORITY: Record<Role, number> = { Owner: 0, Moderator: 1, Member: 2 }
+const NO_ROLES: SpaceRole[] = []
 
 /** A column header that toggles this column's sort, with a direction indicator. */
 function SortHeader({
@@ -71,18 +73,26 @@ function SortHeader({
 }
 
 export function MembersTab({
+  serverId,
   sortedMembers,
   selfIdentity,
-  canModerateMembers,
+  canSeeBans,
   onSetMemberAction,
 }: MembersTabProps) {
   const [sorting, setSorting] = useState<SortingState>([{ id: 'role', desc: false }])
   const [search, setSearch] = useState('')
+  const roles = useSpaceRolesStore((s) => s.rolesByServer[serverId] ?? NO_ROLES)
+  const heldByMember = useSpaceRolesStore((s) => s.memberRoleIds[serverId])
 
   const normalizedSelf = selfIdentity?.toLowerCase() ?? null
 
   const columns = useMemo<ColumnDef<ServerMemberWithUser>[]>(
-    () => [
+    () => {
+      const rolesOf = (m: ServerMemberWithUser) =>
+        roles.filter((role) => heldByMember?.[m.userIdentity.toLowerCase()]?.includes(role.id))
+      // A pre-roles server, or a space not migrated yet: the fixed Moderator role.
+      const legacyModerator = (m: ServerMemberWithUser) => m.role === 'Moderator' && !roles.some((r) => r.legacyModerator)
+      return [
       {
         id: 'user',
         accessorFn: (m) => memberLabel(m),
@@ -104,13 +114,27 @@ export function MembersTab({
       },
       {
         id: 'role',
-        accessorFn: (m) => ROLE_PRIORITY[m.role],
-        header: ({ column }) => <SortHeader column={column}>Role</SortHeader>,
-        cell: ({ row }) => (
-          <Badge variant="outline" className={roleBadgeClassName(row.original.role)}>
-            {row.original.role}
-          </Badge>
-        ),
+        // Highest role first; roles are sorted top-down already.
+        accessorFn: (m) => (m.role === 'Owner' ? -Infinity : -Math.max(rolesOf(m)[0]?.position ?? 0, legacyModerator(m) ? 1 : 0)),
+        header: ({ column }) => <SortHeader column={column}>Roles</SortHeader>,
+        cell: ({ row }) => {
+          const member = row.original
+          const held = rolesOf(member)
+          if (member.role === 'Owner' || legacyModerator(member) || held.length === 0) {
+            const label = member.role === 'Owner' ? 'Owner' : legacyModerator(member) ? 'Moderator' : 'Member'
+            return <Badge variant="outline" className={roleBadgeClassName(label)}>{label}</Badge>
+          }
+          return (
+            <div className="flex flex-wrap gap-1">
+              {held.map((role) => (
+                <Badge key={role.id} variant="outline" className="gap-1.5">
+                  <span className="size-2 rounded-full bg-muted-foreground" style={role.color ? { background: role.color } : undefined} />
+                  {role.name}
+                </Badge>
+              ))}
+            </div>
+          )
+        },
       },
       {
         id: 'joinedAt',
@@ -141,8 +165,9 @@ export function MembersTab({
           )
         },
       },
-    ],
-    [normalizedSelf],
+    ]
+    },
+    [normalizedSelf, roles, heldByMember],
   )
 
   const table = useReactTable({
@@ -169,7 +194,7 @@ export function MembersTab({
         </div>
         <div className="flex items-center gap-2">
           <Badge variant="secondary">{sortedMembers.length}</Badge>
-          {canModerateMembers ? (
+          {canSeeBans ? (
             <Button type="button" variant="outline" size="sm" onClick={() => onSetMemberAction({ kind: 'banList' })}>
               <ListXIcon className="size-4" />
               Ban List

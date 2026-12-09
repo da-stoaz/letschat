@@ -1,4 +1,4 @@
-use spacetimedb::{Identity, ReducerContext, Table};
+use spacetimedb::{log, Identity, ReducerContext, Table};
 
 use crate::schema::*;
 
@@ -84,50 +84,15 @@ pub(crate) fn require_member_role(
     has_member_role(ctx, server_id, user_identity).ok_or_else(|| "not a server member".to_string())
 }
 
-pub(crate) fn can_read_channel(channel: &Channel, role: &Role) -> bool {
-    !channel.moderator_only || matches!(role, Role::Owner | Role::Moderator)
-}
-
-pub(crate) fn require_channel_access(
-    ctx: &ReducerContext,
-    channel: &Channel,
-    caller: Identity,
-) -> Result<(), String> {
-    let role = has_member_role(ctx, channel.server_id, caller)
-        .ok_or_else(|| "not a member of this channel server".to_string())?;
-    assert_or_err(
-        can_read_channel(channel, &role),
-        "channel is moderator-only",
-    )
-}
-
-pub(crate) fn require_mod_or_owner(
-    ctx: &ReducerContext,
-    server_id: u64,
-    user_identity: Identity,
-) -> Result<Role, String> {
-    match require_member_role(ctx, server_id, user_identity)? {
-        Role::Moderator => Ok(Role::Moderator),
-        Role::Owner => Ok(Role::Owner),
-        Role::Member => Err("insufficient permissions".to_string()),
-    }
-}
-
-pub(crate) fn require_owner(
-    ctx: &ReducerContext,
-    server_id: u64,
-    user_identity: Identity,
-) -> Result<(), String> {
-    let role = require_member_role(ctx, server_id, user_identity)?;
-    assert_or_err(role == Role::Owner, "owner permission required")
-}
-
+/// Creating invites: anyone under the `Everyone` policy, otherwise only members
+/// who can manage invites.
 pub(crate) fn require_invite_permission(
     ctx: &ReducerContext,
     server_id: u64,
     user_identity: Identity,
 ) -> Result<(), String> {
-    let role = require_member_role(ctx, server_id, user_identity)?;
+    let standing = crate::permissions::standing(ctx, server_id, user_identity)
+        .ok_or_else(|| "not a server member".to_string())?;
     let server_row = ctx
         .db
         .server()
@@ -137,7 +102,7 @@ pub(crate) fn require_invite_permission(
 
     let allowed = match server_row.invite_policy {
         InvitePolicy::Everyone => true,
-        InvitePolicy::ModeratorsOnly => matches!(role, Role::Owner | Role::Moderator),
+        InvitePolicy::ModeratorsOnly => standing.has(crate::permissions::MANAGE_INVITES),
     };
 
     assert_or_err(allowed, "insufficient permissions to invite users")
@@ -217,6 +182,25 @@ fn require_current_token(ctx: &ReducerContext, user: &User) -> Result<(), String
     )
 }
 
+/// The JWT subject core-api signs its own service calls with. Account subjects
+/// are GUIDs, so no account can ever be minted this identity.
+pub(crate) const CONTROL_PLANE_SUBJECT: &str = "letschat:control-plane";
+
+/// True if `identity` is core-api's service identity: `(pinned issuer,
+/// CONTROL_PLANE_SUBJECT)`. SpacetimeDB verifies the token signature against
+/// the issuer's JWKS before the module runs, so only core-api can hold it. It
+/// needs no `User` row and no registration, and it follows the pinned issuer.
+/// Before an issuer is pinned there is no control plane; the module owner's
+/// credential pins it.
+pub(crate) fn is_control_plane(trusted_issuer: Option<&str>, identity: Identity) -> bool {
+    trusted_issuer.is_some_and(|iss| identity == Identity::from_claims(iss, CONTROL_PLANE_SUBJECT))
+}
+
+fn caller_is_control_plane(ctx: &ReducerContext) -> bool {
+    let issuer = ctx.db.system_settings().id().find(1u8).and_then(|s| s.trusted_issuer);
+    is_control_plane(issuer.as_deref(), ctx.sender())
+}
+
 /// True if `identity` has a `User` row with `is_admin = true`. Used by the
 /// instance-level admin gate (distinct from per-server Owner/Moderator).
 pub(crate) fn is_system_admin(ctx: &ReducerContext, identity: Identity) -> bool {
@@ -228,11 +212,14 @@ pub(crate) fn is_system_admin(ctx: &ReducerContext, identity: Identity) -> bool 
         .unwrap_or(false)
 }
 
-pub(crate) fn require_system_admin(
-    ctx: &ReducerContext,
-    identity: Identity,
-) -> Result<(), String> {
-    assert_or_err(is_system_admin(ctx, identity), "instance admin permission required")
+/// The instance-admin gate for reducers: core-api's control-plane identity, or
+/// a live (not suspended, current token) account with `is_admin`.
+pub(crate) fn require_system_admin(ctx: &ReducerContext) -> Result<(), String> {
+    if caller_is_control_plane(ctx) {
+        return Ok(());
+    }
+    require_account(ctx)?;
+    assert_or_err(is_system_admin(ctx, ctx.sender()), "instance admin permission required")
 }
 
 // ─── Module-managed id allocation (see `IdCounter` in schema.rs) ───────────────
@@ -314,8 +301,8 @@ macro_rules! next_id {
 pub(crate) use next_id;
 
 /// What writing into a channel requires, for sending and editing alike
-/// (BUG_ANALYSIS B4, B13): a text channel, current membership, a moderator role
-/// where the channel demands one, and no running timeout.
+/// (BUG_ANALYSIS B4, B13): a text channel, current membership, access to a
+/// restricted channel, and no running timeout.
 pub(crate) fn require_can_post(ctx: &ReducerContext, channel: &Channel) -> Result<(), String> {
     assert_or_err(
         matches!(channel.kind, ChannelKind::Text | ChannelKind::Announcement),
@@ -327,9 +314,7 @@ pub(crate) fn require_can_post(ctx: &ReducerContext, channel: &Channel) -> Resul
         .member_key()
         .find(member_key(channel.server_id, ctx.sender()))
         .ok_or_else(|| "not a server member".to_string())?;
-    if channel.moderator_only {
-        assert_or_err(member.role != Role::Member, "channel is moderator-only")?;
-    }
+    crate::permissions::require_channel_access(ctx, channel, ctx.sender())?;
     require_not_timed_out(ctx, &member)
 }
 
@@ -345,6 +330,7 @@ pub(crate) fn require_not_timed_out(ctx: &ReducerContext, member: &ServerMember)
 /// request (BUG_ANALYSIS D3). For leave, kick and ban.
 pub(crate) fn remove_member_traces(ctx: &ReducerContext, server_id: u64, user_identity: Identity) {
     remove_voice_presence(ctx, server_id, user_identity);
+    crate::permissions::remove_assignments(ctx, server_id, user_identity);
     for channel in ctx.db.channel().server_id().filter(server_id) {
         ctx.db
             .read_state()
@@ -412,4 +398,69 @@ pub(crate) fn find_friend_row(ctx: &ReducerContext, a: Identity, b: Identity) ->
 pub(crate) fn has_block_either_direction(ctx: &ReducerContext, a: Identity, b: Identity) -> bool {
     ctx.db.block().block_key().find(block_key(a, b)).is_some()
         || ctx.db.block().block_key().find(block_key(b, a)).is_some()
+}
+
+// ─── Audit log ────────────────────────────────────────────────────────────────
+
+/// Entries kept per space; the oldest go first.
+const MAX_AUDIT_ENTRIES_PER_SPACE: usize = 500;
+
+/// How an actor appears in the operator log: core-api's control plane by name,
+/// anyone else by identity.
+pub(crate) fn actor_label(ctx: &ReducerContext) -> String {
+    if caller_is_control_plane(ctx) {
+        "core-api".to_string()
+    } else {
+        ctx.sender().to_hex().to_string()
+    }
+}
+
+/// Records a change to a space for its moderators (the `my_space_audit_log`
+/// view) and for the operator (`spacetime logs`). Call it after the change has
+/// passed every check, so a refused call never leaves an entry.
+pub(crate) fn audit(
+    ctx: &ReducerContext,
+    server_id: u64,
+    action: &str,
+    target: Option<Identity>,
+    detail: Option<String>,
+) {
+    log::info!(
+        "audit space={server_id} action={action} actor={} target={} detail={:?}",
+        actor_label(ctx),
+        target.map(|t| t.to_hex().to_string()).unwrap_or_default(),
+        detail.as_deref().unwrap_or_default(),
+    );
+    ctx.db.space_audit_entry().insert(SpaceAuditEntry {
+        id: 0,
+        server_id,
+        actor_identity: ctx.sender(),
+        action: action.to_string(),
+        target_identity: target,
+        target_username: target
+            .and_then(|identity| ctx.db.user().identity().find(identity))
+            .map(|user| user.username),
+        detail,
+        created_at: ctx.timestamp,
+    });
+
+    // ponytail: scans the space's entries per write (≤ cap + 1); fine at 500.
+    let mut ids: Vec<u64> = ctx
+        .db
+        .space_audit_entry()
+        .server_id()
+        .filter(server_id)
+        .map(|row| row.id)
+        .collect();
+    if ids.len() > MAX_AUDIT_ENTRIES_PER_SPACE {
+        ids.sort_unstable();
+        for id in &ids[..ids.len() - MAX_AUDIT_ENTRIES_PER_SPACE] {
+            ctx.db.space_audit_entry().id().delete(*id);
+        }
+    }
+}
+
+/// Operator log line for an instance-level admin action (no space involved).
+pub(crate) fn log_admin_action(ctx: &ReducerContext, action: &str, detail: &str) {
+    log::info!("admin action={action} actor={} {detail}", actor_label(ctx));
 }

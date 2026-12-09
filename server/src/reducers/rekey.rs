@@ -33,7 +33,7 @@ pub struct IdentityRemap {
 /// regenerate on reconnect, so re-keying them would be wasted work.
 #[spacetimedb::reducer]
 pub fn rekey_identities(ctx: &ReducerContext, pairs: Vec<IdentityRemap>) -> Result<(), String> {
-    require_system_admin(ctx, ctx.sender())?;
+    require_system_admin(ctx)?;
 
     let map: HashMap<Identity, Identity> = pairs.iter().map(|p| (p.old, p.new)).collect();
     if map.is_empty() {

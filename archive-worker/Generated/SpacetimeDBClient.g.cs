@@ -29,6 +29,7 @@ namespace SpacetimeDB.Types
         {
             AddTable(ArchiveBans = new(conn));
             AddTable(ArchiveBlocks = new(conn));
+            AddTable(ArchiveChannelRoleAccess = new(conn));
             AddTable(ArchiveChannels = new(conn));
             AddTable(ArchiveDirectMessages = new(conn));
             AddTable(ArchiveDmServerInvites = new(conn));
@@ -45,11 +46,14 @@ namespace SpacetimeDB.Types
             AddTable(ArchiveServerMembers = new(conn));
             AddTable(ArchiveServers = new(conn));
             AddTable(ArchiveService = new(conn));
+            AddTable(ArchiveSpaceMemberRoles = new(conn));
+            AddTable(ArchiveSpaceRoles = new(conn));
             AddTable(ArchiveUsers = new(conn));
             AddTable(DiscoverServerMemberCounts = new(conn));
             AddTable(MyBans = new(conn));
             AddTable(MyBlocks = new(conn));
             AddTable(MyChannelMessages = new(conn));
+            AddTable(MyChannelRoleAccess = new(conn));
             AddTable(MyChannels = new(conn));
             AddTable(MyDirectMessages = new(conn));
             AddTable(MyDmServerInvites = new(conn));
@@ -66,6 +70,9 @@ namespace SpacetimeDB.Types
             AddTable(MyReadStates = new(conn));
             AddTable(MyServerMembers = new(conn));
             AddTable(MyServers = new(conn));
+            AddTable(MySpaceAuditLog = new(conn));
+            AddTable(MySpaceMemberRoles = new(conn));
+            AddTable(MySpaceRoles = new(conn));
             AddTable(MyTypingStates = new(conn));
             AddTable(MyVisibleUsers = new(conn));
             AddTable(MyVoiceParticipants = new(conn));
@@ -569,6 +576,7 @@ namespace SpacetimeDB.Types
         {
             new QueryBuilder().From.ArchiveBans().ToSql(),
             new QueryBuilder().From.ArchiveBlocks().ToSql(),
+            new QueryBuilder().From.ArchiveChannelRoleAccess().ToSql(),
             new QueryBuilder().From.ArchiveChannels().ToSql(),
             new QueryBuilder().From.ArchiveDirectMessages().ToSql(),
             new QueryBuilder().From.ArchiveDmServerInvites().ToSql(),
@@ -585,11 +593,14 @@ namespace SpacetimeDB.Types
             new QueryBuilder().From.ArchiveServerMembers().ToSql(),
             new QueryBuilder().From.ArchiveServers().ToSql(),
             new QueryBuilder().From.ArchiveService().ToSql(),
+            new QueryBuilder().From.ArchiveSpaceMemberRoles().ToSql(),
+            new QueryBuilder().From.ArchiveSpaceRoles().ToSql(),
             new QueryBuilder().From.ArchiveUsers().ToSql(),
             new QueryBuilder().From.DiscoverServerMemberCounts().ToSql(),
             new QueryBuilder().From.MyBans().ToSql(),
             new QueryBuilder().From.MyBlocks().ToSql(),
             new QueryBuilder().From.MyChannelMessages().ToSql(),
+            new QueryBuilder().From.MyChannelRoleAccess().ToSql(),
             new QueryBuilder().From.MyChannels().ToSql(),
             new QueryBuilder().From.MyDirectMessages().ToSql(),
             new QueryBuilder().From.MyDmServerInvites().ToSql(),
@@ -606,6 +617,9 @@ namespace SpacetimeDB.Types
             new QueryBuilder().From.MyReadStates().ToSql(),
             new QueryBuilder().From.MyServerMembers().ToSql(),
             new QueryBuilder().From.MyServers().ToSql(),
+            new QueryBuilder().From.MySpaceAuditLog().ToSql(),
+            new QueryBuilder().From.MySpaceMemberRoles().ToSql(),
+            new QueryBuilder().From.MySpaceRoles().ToSql(),
             new QueryBuilder().From.MyTypingStates().ToSql(),
             new QueryBuilder().From.MyVisibleUsers().ToSql(),
             new QueryBuilder().From.MyVoiceParticipants().ToSql(),
@@ -619,6 +633,7 @@ namespace SpacetimeDB.Types
     {
         public global::SpacetimeDB.Table<Ban, ArchiveBansCols, ArchiveBansIxCols> ArchiveBans() => new("archive_bans", new ArchiveBansCols("archive_bans"), new ArchiveBansIxCols("archive_bans"));
         public global::SpacetimeDB.Table<Block, ArchiveBlocksCols, ArchiveBlocksIxCols> ArchiveBlocks() => new("archive_blocks", new ArchiveBlocksCols("archive_blocks"), new ArchiveBlocksIxCols("archive_blocks"));
+        public global::SpacetimeDB.Table<ChannelRoleAccess, ArchiveChannelRoleAccessCols, ArchiveChannelRoleAccessIxCols> ArchiveChannelRoleAccess() => new("archive_channel_role_access", new ArchiveChannelRoleAccessCols("archive_channel_role_access"), new ArchiveChannelRoleAccessIxCols("archive_channel_role_access"));
         public global::SpacetimeDB.Table<Channel, ArchiveChannelsCols, ArchiveChannelsIxCols> ArchiveChannels() => new("archive_channels", new ArchiveChannelsCols("archive_channels"), new ArchiveChannelsIxCols("archive_channels"));
         public global::SpacetimeDB.Table<DirectMessage, ArchiveDirectMessagesCols, ArchiveDirectMessagesIxCols> ArchiveDirectMessages() => new("archive_direct_messages", new ArchiveDirectMessagesCols("archive_direct_messages"), new ArchiveDirectMessagesIxCols("archive_direct_messages"));
         public global::SpacetimeDB.Table<DmServerInvite, ArchiveDmServerInvitesCols, ArchiveDmServerInvitesIxCols> ArchiveDmServerInvites() => new("archive_dm_server_invites", new ArchiveDmServerInvitesCols("archive_dm_server_invites"), new ArchiveDmServerInvitesIxCols("archive_dm_server_invites"));
@@ -635,11 +650,14 @@ namespace SpacetimeDB.Types
         public global::SpacetimeDB.Table<ServerMember, ArchiveServerMembersCols, ArchiveServerMembersIxCols> ArchiveServerMembers() => new("archive_server_members", new ArchiveServerMembersCols("archive_server_members"), new ArchiveServerMembersIxCols("archive_server_members"));
         public global::SpacetimeDB.Table<Server, ArchiveServersCols, ArchiveServersIxCols> ArchiveServers() => new("archive_servers", new ArchiveServersCols("archive_servers"), new ArchiveServersIxCols("archive_servers"));
         public global::SpacetimeDB.Table<ArchiveService, ArchiveServiceCols, ArchiveServiceIxCols> ArchiveService() => new("archive_service", new ArchiveServiceCols("archive_service"), new ArchiveServiceIxCols("archive_service"));
+        public global::SpacetimeDB.Table<SpaceMemberRole, ArchiveSpaceMemberRolesCols, ArchiveSpaceMemberRolesIxCols> ArchiveSpaceMemberRoles() => new("archive_space_member_roles", new ArchiveSpaceMemberRolesCols("archive_space_member_roles"), new ArchiveSpaceMemberRolesIxCols("archive_space_member_roles"));
+        public global::SpacetimeDB.Table<SpaceRole, ArchiveSpaceRolesCols, ArchiveSpaceRolesIxCols> ArchiveSpaceRoles() => new("archive_space_roles", new ArchiveSpaceRolesCols("archive_space_roles"), new ArchiveSpaceRolesIxCols("archive_space_roles"));
         public global::SpacetimeDB.Table<User, ArchiveUsersCols, ArchiveUsersIxCols> ArchiveUsers() => new("archive_users", new ArchiveUsersCols("archive_users"), new ArchiveUsersIxCols("archive_users"));
         public global::SpacetimeDB.Table<DiscoverServerMemberCount, DiscoverServerMemberCountsCols, DiscoverServerMemberCountsIxCols> DiscoverServerMemberCounts() => new("discover_server_member_counts", new DiscoverServerMemberCountsCols("discover_server_member_counts"), new DiscoverServerMemberCountsIxCols("discover_server_member_counts"));
         public global::SpacetimeDB.Table<Ban, MyBansCols, MyBansIxCols> MyBans() => new("my_bans", new MyBansCols("my_bans"), new MyBansIxCols("my_bans"));
         public global::SpacetimeDB.Table<Block, MyBlocksCols, MyBlocksIxCols> MyBlocks() => new("my_blocks", new MyBlocksCols("my_blocks"), new MyBlocksIxCols("my_blocks"));
         public global::SpacetimeDB.Table<Message, MyChannelMessagesCols, MyChannelMessagesIxCols> MyChannelMessages() => new("my_channel_messages", new MyChannelMessagesCols("my_channel_messages"), new MyChannelMessagesIxCols("my_channel_messages"));
+        public global::SpacetimeDB.Table<ChannelRoleAccess, MyChannelRoleAccessCols, MyChannelRoleAccessIxCols> MyChannelRoleAccess() => new("my_channel_role_access", new MyChannelRoleAccessCols("my_channel_role_access"), new MyChannelRoleAccessIxCols("my_channel_role_access"));
         public global::SpacetimeDB.Table<Channel, MyChannelsCols, MyChannelsIxCols> MyChannels() => new("my_channels", new MyChannelsCols("my_channels"), new MyChannelsIxCols("my_channels"));
         public global::SpacetimeDB.Table<DirectMessage, MyDirectMessagesCols, MyDirectMessagesIxCols> MyDirectMessages() => new("my_direct_messages", new MyDirectMessagesCols("my_direct_messages"), new MyDirectMessagesIxCols("my_direct_messages"));
         public global::SpacetimeDB.Table<DmServerInvite, MyDmServerInvitesCols, MyDmServerInvitesIxCols> MyDmServerInvites() => new("my_dm_server_invites", new MyDmServerInvitesCols("my_dm_server_invites"), new MyDmServerInvitesIxCols("my_dm_server_invites"));
@@ -656,6 +674,9 @@ namespace SpacetimeDB.Types
         public global::SpacetimeDB.Table<ReadState, MyReadStatesCols, MyReadStatesIxCols> MyReadStates() => new("my_read_states", new MyReadStatesCols("my_read_states"), new MyReadStatesIxCols("my_read_states"));
         public global::SpacetimeDB.Table<ServerMember, MyServerMembersCols, MyServerMembersIxCols> MyServerMembers() => new("my_server_members", new MyServerMembersCols("my_server_members"), new MyServerMembersIxCols("my_server_members"));
         public global::SpacetimeDB.Table<Server, MyServersCols, MyServersIxCols> MyServers() => new("my_servers", new MyServersCols("my_servers"), new MyServersIxCols("my_servers"));
+        public global::SpacetimeDB.Table<SpaceAuditEntry, MySpaceAuditLogCols, MySpaceAuditLogIxCols> MySpaceAuditLog() => new("my_space_audit_log", new MySpaceAuditLogCols("my_space_audit_log"), new MySpaceAuditLogIxCols("my_space_audit_log"));
+        public global::SpacetimeDB.Table<SpaceMemberRole, MySpaceMemberRolesCols, MySpaceMemberRolesIxCols> MySpaceMemberRoles() => new("my_space_member_roles", new MySpaceMemberRolesCols("my_space_member_roles"), new MySpaceMemberRolesIxCols("my_space_member_roles"));
+        public global::SpacetimeDB.Table<SpaceRole, MySpaceRolesCols, MySpaceRolesIxCols> MySpaceRoles() => new("my_space_roles", new MySpaceRolesCols("my_space_roles"), new MySpaceRolesIxCols("my_space_roles"));
         public global::SpacetimeDB.Table<TypingState, MyTypingStatesCols, MyTypingStatesIxCols> MyTypingStates() => new("my_typing_states", new MyTypingStatesCols("my_typing_states"), new MyTypingStatesIxCols("my_typing_states"));
         public global::SpacetimeDB.Table<User, MyVisibleUsersCols, MyVisibleUsersIxCols> MyVisibleUsers() => new("my_visible_users", new MyVisibleUsersCols("my_visible_users"), new MyVisibleUsersIxCols("my_visible_users"));
         public global::SpacetimeDB.Table<VoiceParticipant, MyVoiceParticipantsCols, MyVoiceParticipantsIxCols> MyVoiceParticipants() => new("my_voice_participants", new MyVoiceParticipantsCols("my_voice_participants"), new MyVoiceParticipantsIxCols("my_voice_participants"));
@@ -751,6 +772,7 @@ namespace SpacetimeDB.Types
                 Reducer.ArchiveRestoreBan args => Reducers.InvokeArchiveRestoreBan(eventContext, args),
                 Reducer.ArchiveRestoreBlock args => Reducers.InvokeArchiveRestoreBlock(eventContext, args),
                 Reducer.ArchiveRestoreChannel args => Reducers.InvokeArchiveRestoreChannel(eventContext, args),
+                Reducer.ArchiveRestoreChannelRoleAccess args => Reducers.InvokeArchiveRestoreChannelRoleAccess(eventContext, args),
                 Reducer.ArchiveRestoreDirectMessage args => Reducers.InvokeArchiveRestoreDirectMessage(eventContext, args),
                 Reducer.ArchiveRestoreDmServerInvite args => Reducers.InvokeArchiveRestoreDmServerInvite(eventContext, args),
                 Reducer.ArchiveRestoreFriend args => Reducers.InvokeArchiveRestoreFriend(eventContext, args),
@@ -764,6 +786,8 @@ namespace SpacetimeDB.Types
                 Reducer.ArchiveRestoreReadState args => Reducers.InvokeArchiveRestoreReadState(eventContext, args),
                 Reducer.ArchiveRestoreServer args => Reducers.InvokeArchiveRestoreServer(eventContext, args),
                 Reducer.ArchiveRestoreServerMember args => Reducers.InvokeArchiveRestoreServerMember(eventContext, args),
+                Reducer.ArchiveRestoreSpaceMemberRole args => Reducers.InvokeArchiveRestoreSpaceMemberRole(eventContext, args),
+                Reducer.ArchiveRestoreSpaceRole args => Reducers.InvokeArchiveRestoreSpaceRole(eventContext, args),
                 Reducer.ArchiveRestoreUser args => Reducers.InvokeArchiveRestoreUser(eventContext, args),
                 Reducer.BanMember args => Reducers.InvokeBanMember(eventContext, args),
                 Reducer.BlockUser args => Reducers.InvokeBlockUser(eventContext, args),
@@ -774,6 +798,7 @@ namespace SpacetimeDB.Types
                 Reducer.CreateGroup args => Reducers.InvokeCreateGroup(eventContext, args),
                 Reducer.CreateInvite args => Reducers.InvokeCreateInvite(eventContext, args),
                 Reducer.CreateServer args => Reducers.InvokeCreateServer(eventContext, args),
+                Reducer.CreateSpaceRole args => Reducers.InvokeCreateSpaceRole(eventContext, args),
                 Reducer.DeclineFriendRequest args => Reducers.InvokeDeclineFriendRequest(eventContext, args),
                 Reducer.DeclineJoinRequest args => Reducers.InvokeDeclineJoinRequest(eventContext, args),
                 Reducer.DeleteChannel args => Reducers.InvokeDeleteChannel(eventContext, args),
@@ -783,6 +808,7 @@ namespace SpacetimeDB.Types
                 Reducer.DeleteInvite args => Reducers.InvokeDeleteInvite(eventContext, args),
                 Reducer.DeleteMessage args => Reducers.InvokeDeleteMessage(eventContext, args),
                 Reducer.DeleteServer args => Reducers.InvokeDeleteServer(eventContext, args),
+                Reducer.DeleteSpaceRole args => Reducers.InvokeDeleteSpaceRole(eventContext, args),
                 Reducer.EditDirectMessage args => Reducers.InvokeEditDirectMessage(eventContext, args),
                 Reducer.EditGroupMessage args => Reducers.InvokeEditGroupMessage(eventContext, args),
                 Reducer.EditMessage args => Reducers.InvokeEditMessage(eventContext, args),
@@ -799,9 +825,11 @@ namespace SpacetimeDB.Types
                 Reducer.MarkChannelRead args => Reducers.InvokeMarkChannelRead(eventContext, args),
                 Reducer.MarkDmRead args => Reducers.InvokeMarkDmRead(eventContext, args),
                 Reducer.MarkGroupRead args => Reducers.InvokeMarkGroupRead(eventContext, args),
+                Reducer.MigrateSpaceRoles args => Reducers.InvokeMigrateSpaceRoles(eventContext, args),
                 Reducer.MoveChannel args => Reducers.InvokeMoveChannel(eventContext, args),
                 Reducer.MoveChannelRelative args => Reducers.InvokeMoveChannelRelative(eventContext, args),
                 Reducer.MoveChannelTo args => Reducers.InvokeMoveChannelTo(eventContext, args),
+                Reducer.MoveSpaceRole args => Reducers.InvokeMoveSpaceRole(eventContext, args),
                 Reducer.PinMessage args => Reducers.InvokePinMessage(eventContext, args),
                 Reducer.RebuildStorageReferences args => Reducers.InvokeRebuildStorageReferences(eventContext, args),
                 Reducer.RegisterUser args => Reducers.InvokeRegisterUser(eventContext, args),
@@ -821,8 +849,10 @@ namespace SpacetimeDB.Types
                 Reducer.SendGroupMessage args => Reducers.InvokeSendGroupMessage(eventContext, args),
                 Reducer.SendMessage args => Reducers.InvokeSendMessage(eventContext, args),
                 Reducer.SetArchiveServiceIdentity args => Reducers.InvokeSetArchiveServiceIdentity(eventContext, args),
+                Reducer.SetChannelAccess args => Reducers.InvokeSetChannelAccess(eventContext, args),
                 Reducer.SetChannelSection args => Reducers.InvokeSetChannelSection(eventContext, args),
                 Reducer.SetMemberRole args => Reducers.InvokeSetMemberRole(eventContext, args),
+                Reducer.SetMemberSpaceRole args => Reducers.InvokeSetMemberSpaceRole(eventContext, args),
                 Reducer.SetPresenceOffline args => Reducers.InvokeSetPresenceOffline(eventContext, args),
                 Reducer.SetServerDiscovery args => Reducers.InvokeSetServerDiscovery(eventContext, args),
                 Reducer.SetServerIcon args => Reducers.InvokeSetServerIcon(eventContext, args),
@@ -843,6 +873,7 @@ namespace SpacetimeDB.Types
                 Reducer.UpdateDmVoiceState args => Reducers.InvokeUpdateDmVoiceState(eventContext, args),
                 Reducer.UpdateGroupVoiceState args => Reducers.InvokeUpdateGroupVoiceState(eventContext, args),
                 Reducer.UpdateProfile args => Reducers.InvokeUpdateProfile(eventContext, args),
+                Reducer.UpdateSpaceRole args => Reducers.InvokeUpdateSpaceRole(eventContext, args),
                 Reducer.UpdateVoiceState args => Reducers.InvokeUpdateVoiceState(eventContext, args),
                 Reducer.UseInvite args => Reducers.InvokeUseInvite(eventContext, args),
                 _ => throw new ArgumentOutOfRangeException("Reducer", $"Unknown reducer {reducer}")

@@ -1,6 +1,7 @@
 use spacetimedb::{ReducerContext, Table};
 
-use crate::helpers::{assert_or_err, find_channel, next_id, require_account, require_mod_or_owner};
+use crate::helpers::{assert_or_err, audit, find_channel, next_id, require_account};
+use crate::permissions::{require_permission, MANAGE_MESSAGES};
 use crate::schema::*;
 
 /// Bound the pinned-message table per channel so it can't grow without limit.
@@ -10,7 +11,7 @@ const MAX_PINS_PER_CHANNEL: usize = 50;
 pub fn pin_message(ctx: &ReducerContext, channel_id: u64, message_id: u64) -> Result<(), String> {
     require_account(ctx)?;
     let channel_row = find_channel(ctx, channel_id)?;
-    require_mod_or_owner(ctx, channel_row.server_id, ctx.sender())?;
+    require_permission(ctx, channel_row.server_id, MANAGE_MESSAGES)?;
 
     let message_row = ctx
         .db
@@ -43,6 +44,7 @@ pub fn pin_message(ctx: &ReducerContext, channel_id: u64, message_id: u64) -> Re
         pinned_at: ctx.timestamp,
     });
 
+    audit(ctx, channel_row.server_id, "message.pin", Some(message_row.sender_identity), Some(channel_row.name));
     Ok(())
 }
 
@@ -50,7 +52,7 @@ pub fn pin_message(ctx: &ReducerContext, channel_id: u64, message_id: u64) -> Re
 pub fn unpin_message(ctx: &ReducerContext, channel_id: u64, message_id: u64) -> Result<(), String> {
     require_account(ctx)?;
     let channel_row = find_channel(ctx, channel_id)?;
-    require_mod_or_owner(ctx, channel_row.server_id, ctx.sender())?;
+    require_permission(ctx, channel_row.server_id, MANAGE_MESSAGES)?;
 
     let pin = ctx
         .db
@@ -65,5 +67,6 @@ pub fn unpin_message(ctx: &ReducerContext, channel_id: u64, message_id: u64) -> 
 
     ctx.db.pinned_message().message_id().delete(message_id);
 
+    audit(ctx, channel_row.server_id, "message.unpin", None, Some(channel_row.name));
     Ok(())
 }

@@ -4,7 +4,8 @@ namespace CoreApi.Services;
 /// Finishes the SpacetimeDB side of an install without an operator: pins
 /// core-api's OIDC issuer into the module (which fails closed until then, so
 /// nobody can register) and registers the archive-worker's identity (without
-/// which the cold archive silently replicates nothing).
+/// which the cold archive silently replicates nothing), and moves spaces from
+/// the fixed moderator role onto role rows (idempotent, once per start).
 ///
 /// <para>
 /// Retries setup and keeps watching for replacement worker identities. On a fresh install neither can succeed
@@ -27,6 +28,7 @@ public sealed class SpacetimeBootstrapper(
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var issuerPinned = false;
+        var rolesMigrated = false;
 
         for (var round = 1; !stoppingToken.IsCancellationRequested; round++)
         {
@@ -45,7 +47,14 @@ public sealed class SpacetimeBootstrapper(
                     "Archive-worker identity not registered yet: its token file or an admin "
                     + "credential is missing, so the cold archive is not replicating.");
             }
-            if (issuerPinned && options.ArchiveWorkerTokenFile is null)
+            // Needs an admin credential, which the pinned issuer provides.
+            if (issuerPinned && !rolesMigrated)
+            {
+                rolesMigrated = await AttemptAsync(
+                    () => spacetime.MigrateSpaceRolesAsync(stoppingToken), loud,
+                    "Spaces not yet moved onto roles; their moderators keep working meanwhile.");
+            }
+            if (issuerPinned && rolesMigrated && options.ArchiveWorkerTokenFile is null)
             {
                 return;
             }

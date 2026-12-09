@@ -240,7 +240,7 @@ pub(crate) fn remove_references(ctx: &ReducerContext, owner_key: &str) {
 /// there is acceptable. Split it into cursor pages if it ever outgrows that.
 #[spacetimedb::reducer]
 pub fn rebuild_storage_references(ctx: &ReducerContext) -> Result<(), String> {
-    require_system_admin(ctx, ctx.sender())?;
+    require_system_admin(ctx)?;
     // Cheap readiness check on every cleanup sweep, even when there are no
     // attachment candidates. Restore reducers invalidate this durable state.
     if ctx.db.storage_reference_state().id().find(REFERENCE_STATE_ID)
@@ -318,7 +318,7 @@ pub fn release_storage_init_fence(
     ctx: &ReducerContext,
     oldest_object_at: Option<Timestamp>,
 ) -> Result<(), String> {
-    require_system_admin(ctx, ctx.sender())?;
+    require_system_admin(ctx)?;
     let Some(fence) = ctx.db.storage_restore_fence().id().find(REFERENCE_STATE_ID) else {
         return Ok(());
     };
@@ -343,7 +343,7 @@ pub fn claim_unreferenced_storage(
     batch_id: String,
     storage_keys: Vec<String>,
 ) -> Result<(), String> {
-    require_system_admin(ctx, ctx.sender())?;
+    require_system_admin(ctx)?;
     if batch_id.len() != 32 || !batch_id.bytes().all(|byte| byte.is_ascii_hexdigit()) {
         return Err("invalid storage cleanup batch id".into());
     }

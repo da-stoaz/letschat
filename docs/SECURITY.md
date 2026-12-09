@@ -95,6 +95,15 @@ checks. Tables exposed to subscriptions must be filtered views unless every row
 is intentionally public. Changes to reducer signatures require regenerated
 client bindings; changes to a UI permission do not replace a reducer check.
 
+Inside a space, `server/src/permissions.rs` decides what a member may do: the
+owner may do everything, everyone else the union of their roles' permission
+bits. Acting on a person (kick, ban, timeout, roles) or a role additionally
+requires a higher top role than the target's, so equal roles cannot act on each
+other, and a role can only be given permissions its editor holds. A restricted
+channel (`moderator_only`) is visible, readable and postable only for the roles
+listed in `channel_role_access` and for members with Manage channels; every
+channel view, reducer and voice join goes through `channel_visible`.
+
 Group DMs are gated on current membership in the module: every group view,
 reducer, history procedure and typing/read scope checks `group_member` for the
 caller. Only the adder's accepted, unblocked friends can be added; management
@@ -207,6 +216,12 @@ Use `ADMIN_BOOTSTRAP_USERNAME` and a generated
 `ADMIN_BOOTSTRAP_PASSWORD` for the human administrator. The module owner receives
 the only initial chat-domain admin row during publish; public registrations are
 never implicitly promoted. Remove the account-bootstrap values after first use.
+
+core-api's own admin calls use the control-plane identity
+`Identity::from_claims(pinned issuer, "letschat:control-plane")`. Only core-api
+can mint that token (it holds the OIDC signing key; account subjects are GUIDs),
+and the identity exists only while that issuer is pinned. Changing the pinned
+issuer still requires the module owner.
 
 ## Deployment invariants
 

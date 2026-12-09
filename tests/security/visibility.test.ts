@@ -8,6 +8,7 @@ import {
   uniqueName,
   none,
   some,
+  variant,
   type TestUser,
 } from './harness'
 
@@ -185,5 +186,47 @@ describe('my_bans: visible only to a space’s moderators', () => {
   it('a non-moderator sees no bans', async () => {
     const { rows } = await outsider.sql('SELECT server_id FROM my_bans')
     expect(rows.map((r) => Number(r.server_id))).not.toContain(serverId)
+  })
+})
+
+describe('my_space_audit_log: visible only to a space’s moderators', () => {
+  let owner: TestUser
+  let moderator: TestUser
+  let member: TestUser
+  let serverId: number
+
+  beforeAll(async () => {
+    owner = await makeUser('owner')
+    moderator = await makeUser('mod')
+    member = await makeUser('member')
+    serverId = await createServer(owner)
+    await makeOpenJoinable(owner, serverId)
+    await moderator.call('join_discoverable_server', [serverId])
+    await member.call('join_discoverable_server', [serverId])
+    await owner.call('set_member_role', [serverId, moderator.idArg, variant('moderator')])
+    await moderator.call('timeout_member', [serverId, member.idArg, 60])
+  })
+
+  it('records who did what, and moderators can read it', async () => {
+    const { rows } = await moderator.sql(
+      `SELECT action, detail FROM my_space_audit_log WHERE server_id = ${serverId}`,
+    )
+    expect(rows).toEqual(expect.arrayContaining([
+      expect.objectContaining({ action: 'member.timeout' }),
+      expect.objectContaining({ action: 'member.role_add' }),
+    ]))
+  })
+
+  it('a plain member sees nothing', async () => {
+    const { rows } = await member.sql(`SELECT action FROM my_space_audit_log WHERE server_id = ${serverId}`)
+    expect(rows).toEqual([])
+  })
+
+  it('a refused action leaves no entry', async () => {
+    await expect(member.call('kick_member', [serverId, moderator.idArg])).rejects.toThrow()
+    const { rows } = await owner.sql(
+      `SELECT action FROM my_space_audit_log WHERE server_id = ${serverId} AND action = 'member.kick'`,
+    )
+    expect(rows).toEqual([])
   })
 })

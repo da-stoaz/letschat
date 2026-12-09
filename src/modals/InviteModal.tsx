@@ -10,7 +10,7 @@ import { useDmServerInvitesStore } from '../stores/dmServerInvitesStore'
 import { useUsersStore } from '../stores/usersStore'
 import { useConnectionStore } from '../stores/connectionStore'
 import { useFriendsStore } from '../stores/friendsStore'
-import { useServerRole } from '../hooks/useServerRole'
+import { useSpaceStanding } from '../hooks/useSpaceStanding'
 import { canInviteUsers } from '../lib/permissions'
 import { isHostedWebBuild } from '../lib/tauri'
 import { fetchWellKnown } from '../lib/discovery'
@@ -169,7 +169,7 @@ export function InviteModal({ serverId, onClose }: { serverId: number; onClose: 
   const now = useNow()
   const inviteBaseUrl = useInviteBaseUrl()
   const server = useServersStore((s) => s.servers.find((sv) => sv.id === serverId) ?? null)
-  const role = useServerRole(serverId)
+  const standing = useSpaceStanding(serverId)
   const selfIdentity = useConnectionStore((s) => s.identity)
   const invites = useInvitesStore((s) => s.invitesByServer[serverId] ?? EMPTY)
   const dmInvites = useDmServerInvitesStore((s) => s.invites)
@@ -187,7 +187,7 @@ export function InviteModal({ serverId, onClose }: { serverId: number; onClose: 
   const [tokensBeforeCreate, setTokensBeforeCreate] = useState<Set<string> | null>(null)
   const [qrToken, setQrToken] = useState<string | null>(null)
 
-  const canInvite = Boolean(role && server && canInviteUsers(role, server.invitePolicy))
+  const canInvite = server !== null && canInviteUsers(standing, server.invitePolicy)
 
   useEffect(() => {
     void reducers.cleanupExpiredInvites()

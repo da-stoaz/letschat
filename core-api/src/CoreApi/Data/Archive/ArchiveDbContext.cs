@@ -28,6 +28,9 @@ public sealed class ArchiveDbContext(DbContextOptions<ArchiveDbContext> options)
     public DbSet<ArchiveGroupConversation> GroupConversations => Set<ArchiveGroupConversation>();
     public DbSet<ArchiveGroupMember> GroupMembers => Set<ArchiveGroupMember>();
     public DbSet<ArchiveGroupMessage> GroupMessages => Set<ArchiveGroupMessage>();
+    public DbSet<ArchiveSpaceRole> SpaceRoles => Set<ArchiveSpaceRole>();
+    public DbSet<ArchiveSpaceMemberRole> SpaceMemberRoles => Set<ArchiveSpaceMemberRole>();
+    public DbSet<ArchiveChannelRoleAccess> ChannelRoleAccess => Set<ArchiveChannelRoleAccess>();
     public DbSet<ReplicationState> ReplicationState => Set<ReplicationState>();
 
     protected override void OnModelCreating(ModelBuilder builder)
@@ -45,6 +48,7 @@ public sealed class ArchiveDbContext(DbContextOptions<ArchiveDbContext> options)
         builder.Entity<ArchivePinnedMessage>().Property(e => e.PinId).ValueGeneratedNever();
         builder.Entity<ArchiveGroupConversation>().Property(e => e.Id).ValueGeneratedNever();
         builder.Entity<ArchiveGroupMessage>().Property(e => e.Id).ValueGeneratedNever();
+        builder.Entity<ArchiveSpaceRole>().Property(e => e.Id).ValueGeneratedNever();
 
         // Read-pattern indexes (archive read API, phase 3).
         builder.Entity<ArchiveServerMember>().HasIndex(e => e.ServerId);
@@ -55,6 +59,9 @@ public sealed class ArchiveDbContext(DbContextOptions<ArchiveDbContext> options)
         builder.Entity<ArchiveMessage>().HasIndex(e => new { e.ChannelId, e.SentAt });
         builder.Entity<ArchiveGroupMember>().HasIndex(e => e.GroupId);
         builder.Entity<ArchiveGroupMessage>().HasIndex(e => new { e.GroupId, e.SentAt });
+        builder.Entity<ArchiveSpaceRole>().HasIndex(e => e.ServerId);
+        builder.Entity<ArchiveSpaceMemberRole>().HasIndex(e => e.ServerId);
+        builder.Entity<ArchiveChannelRoleAccess>().HasIndex(e => e.ServerId);
 
         builder.Entity<ArchiveDirectMessage>(dm =>
         {

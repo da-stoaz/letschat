@@ -1,4 +1,5 @@
 mod helpers;
+mod permissions;
 mod procedures;
 mod reducers;
 mod schema;

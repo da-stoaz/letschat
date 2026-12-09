@@ -250,6 +250,14 @@ An `Everyone` space supports direct join, while a `ModeratorsOnly` space uses a
 moderator-reviewed join request. Non-members receive only the scoped discovery
 metadata and aggregate member count, not the space's membership rows.
 
+Space permissions come from per-space roles (`space_role`, `space_member_role`,
+`channel_role_access`; rules in `server/src/permissions.rs`, mirrored for UX in
+`src/lib/permissions.ts`). Every space has a built-in Moderator role, and
+`ServerMember.role` keeps mirroring it so clients from before roles still show
+moderators. Spaces created before roles get that role from
+`migrate_space_roles`, which core-api calls once at startup; until then a
+`Moderator` member keeps the old moderator permissions through a fallback.
+
 ### Invite links
 
 A shared invite is `https://<auth host>/invite/<token>`, advertised as `invite`

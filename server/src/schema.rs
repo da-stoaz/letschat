@@ -254,6 +254,87 @@ pub struct JoinRequest {
     pub declined: bool,
 }
 
+/// A named, colored set of permissions within one space (see `permissions.rs`).
+/// Members can hold several; a higher `position` outranks a lower one, and the
+/// owner outranks every role. Each space has exactly one `legacy_moderator`
+/// role: the role that `ServerMember.role == Moderator` mirrors, so clients
+/// that only know the three fixed roles keep working.
+// Private: members of the space read it through `my_space_roles`.
+#[spacetimedb::table(accessor = space_role)]
+pub struct SpaceRole {
+    #[primary_key]
+    #[auto_inc]
+    pub id: u64,
+    #[index(btree)]
+    pub server_id: u64,
+    pub name: String,
+    /// `#rrggbb`, or `None` for the default name color.
+    pub color: Option<String>,
+    /// Bit set of `permissions::*`.
+    pub permissions: u64,
+    pub position: u32,
+    pub legacy_moderator: bool,
+    pub created_at: Timestamp,
+}
+
+/// One member holding one role.
+// Private: members of the space read it through `my_space_member_roles`.
+#[spacetimedb::table(accessor = space_member_role)]
+pub struct SpaceMemberRole {
+    /// "{role_id}:{user_identity}"
+    #[primary_key]
+    pub assignment_key: String,
+    #[index(btree)]
+    pub role_id: u64,
+    #[index(btree)]
+    pub server_id: u64,
+    #[index(btree)]
+    pub user_identity: Identity,
+}
+
+/// A role allowed into a restricted channel (`Channel.moderator_only`, which
+/// now means "restricted"). Members holding none of a restricted channel's
+/// roles neither see nor join it, unless they can manage channels.
+// Private: read through `my_channel_role_access`.
+#[spacetimedb::table(accessor = channel_role_access)]
+pub struct ChannelRoleAccess {
+    /// "{channel_id}:{role_id}"
+    #[primary_key]
+    pub access_key: String,
+    #[index(btree)]
+    pub channel_id: u64,
+    #[index(btree)]
+    pub role_id: u64,
+    #[index(btree)]
+    pub server_id: u64,
+}
+
+/// Who changed what in a space: settings, channels, members, invites, join
+/// requests, pins and moderator message deletions. Written by `audit()` in
+/// helpers.rs, capped per space (oldest dropped first), removed with the space.
+///
+/// Not mirrored to the cold archive, so an archive rebuild starts it empty.
+// Private: the `my_space_audit_log` view shows a space's entries only to its
+// moderators and owner.
+#[spacetimedb::table(accessor = space_audit_entry)]
+pub struct SpaceAuditEntry {
+    #[primary_key]
+    #[auto_inc]
+    pub id: u64,
+    #[index(btree)]
+    pub server_id: u64,
+    pub actor_identity: Identity,
+    /// Stable key such as `member.ban` or `channel.create`; the client words it.
+    pub action: String,
+    pub target_identity: Option<Identity>,
+    /// The target's username when the entry was written, so the log still names
+    /// people who have since been kicked or banned and are no longer visible.
+    pub target_username: Option<String>,
+    /// Action-specific context: a channel or space name, a role, a ban reason.
+    pub detail: Option<String>,
+    pub created_at: Timestamp,
+}
+
 // Private: invite tokens are bearer credentials. The `my_invites` view shows
 // invites for spaces the caller belongs to (management UI); joining happens via
 // the `use_invite` reducer with the token, so clients never need to read the
@@ -312,6 +393,9 @@ pub struct Channel {
     pub name: String,
     pub kind: ChannelKind,
     pub position: u32,
+    /// Restricted channel: only the roles in `channel_role_access` (plus the
+    /// owner and members who can manage channels) see it. Named for its
+    /// original meaning, moderators only, which old clients still show.
     pub moderator_only: bool,
     #[default(None::<String>)]
     pub section: Option<String>,
