@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react'
 import { reducers } from '../lib/spacetimedb'
 import { useChannelsStore } from '../stores/channelsStore'
+import { useSpaceRolesStore } from '../stores/spaceRolesStore'
+import type { SpaceRole } from '../types/domain'
 import { DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
@@ -8,6 +10,8 @@ import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 
+const NO_ROLES: SpaceRole[] = []
+const NO_IDS: number[] = []
 const SECTION_NONE_VALUE = '__none__'
 const SECTION_NEW_VALUE = '__new__'
 const EXISTING_SECTION_PREFIX = 'existing:'
@@ -79,6 +83,14 @@ export function EditChannelModal({
 
   const [name, setName] = useState(currentName)
   const [moderatorOnly, setModeratorOnly] = useState(currentModeratorOnly)
+  // Servers with roles restrict a channel to chosen roles instead of a moderator flag.
+  const rolesSupported = useSpaceRolesStore((s) => s.supported)
+  const spaceRoles = useSpaceRolesStore((s) => {
+    const serverId = serverChannels[0]?.serverId
+    return serverId === undefined ? NO_ROLES : s.rolesByServer[serverId] ?? NO_ROLES
+  })
+  const currentAllowed = useSpaceRolesStore((s) => s.channelAccess[channelId] ?? NO_IDS)
+  const [allowed, setAllowed] = useState<number[]>(currentAllowed)
   const [sectionSelection, setSectionSelection] = useState<string>(initialSelection)
   const [newSectionName, setNewSectionName] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -110,11 +122,16 @@ export function EditChannelModal({
           if (sectionChanged) {
             await retryOnceOnInstanceFatal(() => reducers.setChannelSection(channelId, resolvedSection))
           }
-          if (nameChanged || moderatorOnlyChanged) {
+          const legacyAccess = moderatorOnlyChanged && !rolesSupported
+          if (nameChanged || legacyAccess) {
             await reducers.updateChannel(channelId, {
               name: nameChanged ? trimmedName : undefined,
-              moderatorOnly: moderatorOnlyChanged ? moderatorOnly : undefined,
+              moderatorOnly: legacyAccess ? moderatorOnly : undefined,
             })
+          }
+          const allowedChanged = [...allowed].sort().join() !== [...currentAllowed].sort().join()
+          if (rolesSupported && (moderatorOnlyChanged || (moderatorOnly && allowedChanged))) {
+            await reducers.setChannelAccess(channelId, moderatorOnly ? allowed : null)
           }
           onClose()
         } catch (e) {
@@ -168,9 +185,38 @@ export function EditChannelModal({
           </>
         ) : null}
       </div>
-      <div className="flex items-center justify-between rounded-lg border border-border/70 bg-muted/25 px-3 py-2">
-        <Label htmlFor="edit-channel-mod-only">Moderator only</Label>
-        <Switch id="edit-channel-mod-only" checked={moderatorOnly} onCheckedChange={setModeratorOnly} />
+      <div className="space-y-2 rounded-lg border border-border/70 bg-muted/25 px-3 py-2">
+        <div className="flex items-center justify-between">
+          <Label htmlFor="edit-channel-mod-only">{rolesSupported ? 'Restricted to roles' : 'Moderator only'}</Label>
+          <Switch
+            id="edit-channel-mod-only"
+            checked={moderatorOnly}
+            onCheckedChange={(on) => {
+              setModeratorOnly(on)
+              // Start where the old switch did: the Moderator role.
+              const moderator = spaceRoles.find((role) => role.legacyModerator)
+              if (on && allowed.length === 0 && moderator) setAllowed([moderator.id])
+            }}
+          />
+        </div>
+        {rolesSupported && moderatorOnly ? (
+          <div className="space-y-1 border-t border-border/60 pt-2">
+            {spaceRoles.map((role) => (
+              <label key={role.id} className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="size-4 accent-primary"
+                  checked={allowed.includes(role.id)}
+                  onChange={(event) =>
+                    setAllowed((ids) => (event.target.checked ? [...ids, role.id] : ids.filter((id) => id !== role.id)))}
+                />
+                <span className="size-2.5 rounded-full bg-muted-foreground" style={role.color ? { background: role.color } : undefined} />
+                {role.name}
+              </label>
+            ))}
+            <p className="text-xs text-muted-foreground">Members with Manage channels always see it.</p>
+          </div>
+        ) : null}
       </div>
       {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
       <div className="flex items-center justify-end gap-2">

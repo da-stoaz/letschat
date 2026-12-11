@@ -4,8 +4,8 @@ import { useNavigate } from 'react-router-dom'
 import { ContextMenu as ContextMenuPrimitive } from '@base-ui/react/context-menu'
 import { ContextMenu, ContextMenuContent } from '@/components/ui/context-menu'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
-import { useServerRole } from '../../hooks/useServerRole'
-import { canInviteUsers, canManageChannels } from '../../lib/permissions'
+import { useSpaceStanding } from '../../hooks/useSpaceStanding'
+import { canInviteUsers, canOpenSpaceSettings, hasPermission, MANAGE_CHANNELS } from '../../lib/permissions'
 import { reducers } from '../../lib/spacetimedb'
 import { useUiStore } from '../../stores/uiStore'
 import type { Channel, Server } from '../../types/domain'
@@ -21,7 +21,8 @@ export function SpaceMenuItems({ server, unread, onAction }: {
   unread: boolean
   onAction: (action: SpaceAction) => void
 }) {
-  const role = useServerRole(server.id)
+  const standing = useSpaceStanding(server.id)
+  const isOwner = standing?.isOwner ?? false
   const muted = useUiStore((s) => Boolean(s.mutedServers[server.id]))
   const toggleMutedServer = useUiStore((s) => s.toggleMutedServer)
   return <>
@@ -29,15 +30,15 @@ export function SpaceMenuItems({ server, unread, onAction }: {
     <DropdownMenuItem onClick={() => toggleMutedServer(server.id)}>
       {muted ? <BellIcon /> : <BellOffIcon />}{muted ? 'Unmute space' : 'Mute space'}
     </DropdownMenuItem>
-    {role && canInviteUsers(role, server.invitePolicy) ? (
+    {canInviteUsers(standing, server.invitePolicy) ? (
       <DropdownMenuItem onClick={() => onAction('invite')}><UserPlusIcon />Invite people</DropdownMenuItem>
     ) : null}
-    {role === 'Owner' || role === 'Moderator' ? (
+    {canOpenSpaceSettings(standing) ? (
       <DropdownMenuItem onClick={() => onAction('manage')}><Settings2Icon />Space settings</DropdownMenuItem>
     ) : null}
     <DropdownMenuSeparator />
-    <DropdownMenuItem variant="destructive" disabled={role === 'Owner'} onClick={() => onAction('leave')}>
-      <LogOutIcon />{role === 'Owner' ? 'Transfer ownership to leave' : 'Leave space'}
+    <DropdownMenuItem variant="destructive" disabled={isOwner} onClick={() => onAction('leave')}>
+      <LogOutIcon />{isOwner ? 'Transfer ownership to leave' : 'Leave space'}
     </DropdownMenuItem>
   </>
 }
@@ -62,7 +63,7 @@ export function SpaceContextMenu({ server, unread, onAction, children }: {
 
 function ChannelMenuItems({ channel }: { channel: Channel }) {
   const navigate = useNavigate()
-  const role = useServerRole(channel.serverId)
+  const standing = useSpaceStanding(channel.serverId)
   const unread = useUiStore((s) => (s.unreadByChannel[channel.id] ?? 0) > 0)
   const muted = useUiStore((s) => Boolean(s.mutedChannels[channel.id]))
   const { clearUnread, toggleMutedChannel } = useUiStore.getState()
@@ -75,7 +76,7 @@ function ChannelMenuItems({ channel }: { channel: Channel }) {
     <DropdownMenuItem onClick={() => toggleMutedChannel(channel.id)}>
       {muted ? <BellIcon /> : <BellOffIcon />}{muted ? 'Unmute channel' : 'Mute channel'}
     </DropdownMenuItem>
-    {role && canManageChannels(role) ? <>
+    {hasPermission(standing, MANAGE_CHANNELS) ? <>
       <DropdownMenuSeparator />
       <DropdownMenuItem onClick={() => navigate(`/app/${channel.serverId}/manage`, { state: { tab: 'channels' } })}>
         <PencilIcon />Edit channel

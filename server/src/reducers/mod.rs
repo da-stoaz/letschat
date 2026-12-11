@@ -11,6 +11,7 @@ mod pins;
 mod presence;
 mod read_state;
 mod rekey;
+mod roles;
 mod servers;
 mod social;
 mod system;

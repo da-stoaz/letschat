@@ -1,6 +1,6 @@
 use spacetimedb::{Identity, ReducerContext, Table};
 
-use crate::helpers::{raise_id_counter, require_account, require_system_admin};
+use crate::helpers::{log_admin_action, raise_id_counter, require_system_admin};
 use crate::schema::*;
 use crate::storage_refs::{
     avatar_owner_key, direct_message_owner_key, fence_archive_restore, group_message_owner_key,
@@ -28,8 +28,8 @@ pub fn set_archive_service_identity(
     ctx: &ReducerContext,
     service_identity: Identity,
 ) -> Result<(), String> {
-    require_account(ctx)?;
-    require_system_admin(ctx, ctx.sender())?;
+    require_system_admin(ctx)?;
+    log_admin_action(ctx, "set_archive_service_identity", &format!("identity={}", service_identity.to_hex()));
 
     let row = ArchiveService {
         id: ARCHIVE_SERVICE_ID,
@@ -242,6 +242,9 @@ archive_restore!(archive_restore_read_state, ReadState, read_state, read_key, by
 archive_restore!(archive_restore_pinned_message, PinnedMessage, pinned_message, pin_id, autoinc);
 archive_restore!(archive_restore_group_conversation, GroupConversation, group_conversation, id, autoinc);
 archive_restore!(archive_restore_group_member, GroupMember, group_member, member_key, byref);
+archive_restore!(archive_restore_space_role, SpaceRole, space_role, id, autoinc);
+archive_restore!(archive_restore_space_member_role, SpaceMemberRole, space_member_role, assignment_key, byref);
+archive_restore!(archive_restore_channel_role_access, ChannelRoleAccess, channel_role_access, access_key, byref);
 
 /// Batch-restore `group_message` rows verbatim, with their storage references.
 #[spacetimedb::reducer]
@@ -280,13 +283,14 @@ pub fn archive_restore_group_message(ctx: &ReducerContext, rows: Vec<GroupMessag
 #[spacetimedb::reducer]
 pub fn archive_reseed_id_counters(ctx: &ReducerContext) -> Result<(), String> {
     if !is_archive_service(ctx, ctx.sender()) {
-        require_system_admin(ctx, ctx.sender())?;
+        require_system_admin(ctx)?;
     }
 
     let max_or_zero = |ids: &mut dyn Iterator<Item = u64>| ids.max().unwrap_or(0);
 
     raise_id_counter(ctx, "server", max_or_zero(&mut ctx.db.server().iter().map(|r| r.id)));
     raise_id_counter(ctx, "channel", max_or_zero(&mut ctx.db.channel().iter().map(|r| r.id)));
+    raise_id_counter(ctx, "space_role", max_or_zero(&mut ctx.db.space_role().iter().map(|r| r.id)));
     raise_id_counter(ctx, "message", max_or_zero(&mut ctx.db.message().iter().map(|r| r.id)));
     raise_id_counter(
         ctx,

@@ -162,6 +162,37 @@ export const reducers = {
       serverId: toU64(serverId, 'serverId'),
       targetIdentity: toReducerIdentity(targetIdentity),
     }),
+  createSpaceRole: (serverId: number, name: string, color: string | null, permissions: number) =>
+    spacetimedbClient.call('createSpaceRole', {
+      serverId: toU64(serverId, 'serverId'),
+      name,
+      color,
+      permissions: toU64(permissions, 'permissions'),
+    }),
+  updateSpaceRole: (roleId: number, name: string, color: string | null, permissions: number) =>
+    spacetimedbClient.call('updateSpaceRole', {
+      roleId: toU64(roleId, 'roleId'),
+      name,
+      color,
+      permissions: toU64(permissions, 'permissions'),
+    }),
+  deleteSpaceRole: (roleId: number) =>
+    spacetimedbClient.call('deleteSpaceRole', { roleId: toU64(roleId, 'roleId') }),
+  /** `direction` 1 moves the role up (above its neighbour), -1 down. */
+  moveSpaceRole: (roleId: number, direction: 1 | -1) =>
+    spacetimedbClient.call('moveSpaceRole', { roleId: toU64(roleId, 'roleId'), direction }),
+  setMemberSpaceRole: (targetIdentity: Identity, roleId: number, held: boolean) =>
+    spacetimedbClient.call('setMemberSpaceRole', {
+      targetIdentity: toReducerIdentity(targetIdentity),
+      roleId: toU64(roleId, 'roleId'),
+      held,
+    }),
+  /** `roleIds` null opens the channel to everyone. */
+  setChannelAccess: (channelId: number, roleIds: number[] | null) =>
+    spacetimedbClient.call('setChannelAccess', {
+      channelId: toU64(channelId, 'channelId'),
+      roleIds: roleIds === null ? null : roleIds.map((id) => toU64(id, 'roleId')),
+    }),
   createChannel: (
     serverId: number,
     name: string,

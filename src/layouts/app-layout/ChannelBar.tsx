@@ -9,7 +9,6 @@ export function ChannelBar({
   activeServerId,
   activeServer,
   activeChannelId,
-  role,
   channels,
   activeChannelsCount,
   unreadByChannel,
@@ -37,7 +36,6 @@ export function ChannelBar({
       <ServerChannelBar
         activeServer={activeServer}
         activeChannelId={activeChannelId}
-        role={role}
         channels={channels}
         activeChannelsCount={activeChannelsCount}
         unreadByChannel={unreadByChannel}

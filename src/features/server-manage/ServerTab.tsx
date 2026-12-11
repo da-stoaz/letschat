@@ -15,7 +15,9 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { ScrollArea } from '@/components/ui/scroll-area'
 
-type ServerTabProps = ServerAccessSettingsProps & {
+type ServerTabProps = Omit<ServerAccessSettingsProps, 'canEdit'> & {
+  isOwner: boolean
+  canManageSpace: boolean
   onOpenEditServer: () => void
   onOpenDeleteServer: () => void
   onLeaveServer: () => void
@@ -24,6 +26,7 @@ type ServerTabProps = ServerAccessSettingsProps & {
 export function ServerTab({
   server,
   isOwner,
+  canManageSpace,
   invitePolicySaving,
   discoverySaving,
   onOpenEditServer,
@@ -74,7 +77,7 @@ export function ServerTab({
                     <p className="text-xs text-muted-foreground">Created {formatMemberSince(server.createdAt)}</p>
                   </div>
                 </div>
-                <Button type="button" variant="outline" size="sm" disabled={!isOwner} onClick={onOpenEditServer}>
+                <Button type="button" variant="outline" size="sm" disabled={!canManageSpace} onClick={onOpenEditServer}>
                   <Settings2Icon className="size-4" />
                   Edit
                 </Button>
@@ -130,7 +133,7 @@ export function ServerTab({
 
         {/* ── Right column: access & discovery settings ─────────────── */}
         <div className="space-y-3">
-          <ServerAccessSettings server={server} isOwner={isOwner} invitePolicySaving={invitePolicySaving} discoverySaving={discoverySaving}
+          <ServerAccessSettings server={server} canEdit={canManageSpace} invitePolicySaving={invitePolicySaving} discoverySaving={discoverySaving}
             onUpdateInvitePolicy={onUpdateInvitePolicy} onUpdateDiscovery={onUpdateDiscovery} onUpdateTags={onUpdateTags} />
         </div>
         </div>

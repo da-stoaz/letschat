@@ -43,6 +43,7 @@ import ArchiveReseedIdCountersReducer from "./archive_reseed_id_counters_reducer
 import ArchiveRestoreBanReducer from "./archive_restore_ban_reducer";
 import ArchiveRestoreBlockReducer from "./archive_restore_block_reducer";
 import ArchiveRestoreChannelReducer from "./archive_restore_channel_reducer";
+import ArchiveRestoreChannelRoleAccessReducer from "./archive_restore_channel_role_access_reducer";
 import ArchiveRestoreDirectMessageReducer from "./archive_restore_direct_message_reducer";
 import ArchiveRestoreDmServerInviteReducer from "./archive_restore_dm_server_invite_reducer";
 import ArchiveRestoreFriendReducer from "./archive_restore_friend_reducer";
@@ -56,6 +57,8 @@ import ArchiveRestorePinnedMessageReducer from "./archive_restore_pinned_message
 import ArchiveRestoreReadStateReducer from "./archive_restore_read_state_reducer";
 import ArchiveRestoreServerReducer from "./archive_restore_server_reducer";
 import ArchiveRestoreServerMemberReducer from "./archive_restore_server_member_reducer";
+import ArchiveRestoreSpaceMemberRoleReducer from "./archive_restore_space_member_role_reducer";
+import ArchiveRestoreSpaceRoleReducer from "./archive_restore_space_role_reducer";
 import ArchiveRestoreUserReducer from "./archive_restore_user_reducer";
 import BanMemberReducer from "./ban_member_reducer";
 import BlockUserReducer from "./block_user_reducer";
@@ -66,6 +69,7 @@ import CreateChannelReducer from "./create_channel_reducer";
 import CreateGroupReducer from "./create_group_reducer";
 import CreateInviteReducer from "./create_invite_reducer";
 import CreateServerReducer from "./create_server_reducer";
+import CreateSpaceRoleReducer from "./create_space_role_reducer";
 import DeclineFriendRequestReducer from "./decline_friend_request_reducer";
 import DeclineJoinRequestReducer from "./decline_join_request_reducer";
 import DeleteChannelReducer from "./delete_channel_reducer";
@@ -75,6 +79,7 @@ import DeleteGroupMessageReducer from "./delete_group_message_reducer";
 import DeleteInviteReducer from "./delete_invite_reducer";
 import DeleteMessageReducer from "./delete_message_reducer";
 import DeleteServerReducer from "./delete_server_reducer";
+import DeleteSpaceRoleReducer from "./delete_space_role_reducer";
 import EditDirectMessageReducer from "./edit_direct_message_reducer";
 import EditGroupMessageReducer from "./edit_group_message_reducer";
 import EditMessageReducer from "./edit_message_reducer";
@@ -91,9 +96,11 @@ import LeaveVoiceChannelReducer from "./leave_voice_channel_reducer";
 import MarkChannelReadReducer from "./mark_channel_read_reducer";
 import MarkDmReadReducer from "./mark_dm_read_reducer";
 import MarkGroupReadReducer from "./mark_group_read_reducer";
+import MigrateSpaceRolesReducer from "./migrate_space_roles_reducer";
 import MoveChannelReducer from "./move_channel_reducer";
 import MoveChannelRelativeReducer from "./move_channel_relative_reducer";
 import MoveChannelToReducer from "./move_channel_to_reducer";
+import MoveSpaceRoleReducer from "./move_space_role_reducer";
 import PinMessageReducer from "./pin_message_reducer";
 import RebuildStorageReferencesReducer from "./rebuild_storage_references_reducer";
 import RegisterUserReducer from "./register_user_reducer";
@@ -113,8 +120,10 @@ import SendFriendRequestByUsernameReducer from "./send_friend_request_by_usernam
 import SendGroupMessageReducer from "./send_group_message_reducer";
 import SendMessageReducer from "./send_message_reducer";
 import SetArchiveServiceIdentityReducer from "./set_archive_service_identity_reducer";
+import SetChannelAccessReducer from "./set_channel_access_reducer";
 import SetChannelSectionReducer from "./set_channel_section_reducer";
 import SetMemberRoleReducer from "./set_member_role_reducer";
+import SetMemberSpaceRoleReducer from "./set_member_space_role_reducer";
 import SetPresenceOfflineReducer from "./set_presence_offline_reducer";
 import SetServerDiscoveryReducer from "./set_server_discovery_reducer";
 import SetServerIconReducer from "./set_server_icon_reducer";
@@ -135,6 +144,7 @@ import UpdateChannelReducer from "./update_channel_reducer";
 import UpdateDmVoiceStateReducer from "./update_dm_voice_state_reducer";
 import UpdateGroupVoiceStateReducer from "./update_group_voice_state_reducer";
 import UpdateProfileReducer from "./update_profile_reducer";
+import UpdateSpaceRoleReducer from "./update_space_role_reducer";
 import UpdateVoiceStateReducer from "./update_voice_state_reducer";
 import UseInviteReducer from "./use_invite_reducer";
 
@@ -154,6 +164,7 @@ import * as ResolveInviteServerProcedure from "./resolve_invite_server_procedure
 // Import all table schema definitions
 import ArchiveBansRow from "./archive_bans_table";
 import ArchiveBlocksRow from "./archive_blocks_table";
+import ArchiveChannelRoleAccessRow from "./archive_channel_role_access_table";
 import ArchiveChannelsRow from "./archive_channels_table";
 import ArchiveDirectMessagesRow from "./archive_direct_messages_table";
 import ArchiveDmServerInvitesRow from "./archive_dm_server_invites_table";
@@ -170,11 +181,14 @@ import ArchiveReplicationStatusRow from "./archive_replication_status_table";
 import ArchiveServerMembersRow from "./archive_server_members_table";
 import ArchiveServersRow from "./archive_servers_table";
 import ArchiveServiceRow from "./archive_service_table";
+import ArchiveSpaceMemberRolesRow from "./archive_space_member_roles_table";
+import ArchiveSpaceRolesRow from "./archive_space_roles_table";
 import ArchiveUsersRow from "./archive_users_table";
 import DiscoverServerMemberCountsRow from "./discover_server_member_counts_table";
 import MyBansRow from "./my_bans_table";
 import MyBlocksRow from "./my_blocks_table";
 import MyChannelMessagesRow from "./my_channel_messages_table";
+import MyChannelRoleAccessRow from "./my_channel_role_access_table";
 import MyChannelsRow from "./my_channels_table";
 import MyDirectMessagesRow from "./my_direct_messages_table";
 import MyDmServerInvitesRow from "./my_dm_server_invites_table";
@@ -191,6 +205,9 @@ import MyPresenceStatesRow from "./my_presence_states_table";
 import MyReadStatesRow from "./my_read_states_table";
 import MyServerMembersRow from "./my_server_members_table";
 import MyServersRow from "./my_servers_table";
+import MySpaceAuditLogRow from "./my_space_audit_log_table";
+import MySpaceMemberRolesRow from "./my_space_member_roles_table";
+import MySpaceRolesRow from "./my_space_roles_table";
 import MyTypingStatesRow from "./my_typing_states_table";
 import MyVisibleUsersRow from "./my_visible_users_table";
 import MyVoiceParticipantsRow from "./my_voice_participants_table";
@@ -237,6 +254,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, ArchiveBlocksRow),
+  archiveChannelRoleAccess: __table({
+    name: 'archive_channel_role_access',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, ArchiveChannelRoleAccessRow),
   archiveChannels: __table({
     name: 'archive_channels',
     indexes: [
@@ -342,6 +366,20 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, ArchiveServersRow),
+  archiveSpaceMemberRoles: __table({
+    name: 'archive_space_member_roles',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, ArchiveSpaceMemberRolesRow),
+  archiveSpaceRoles: __table({
+    name: 'archive_space_roles',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, ArchiveSpaceRolesRow),
   archiveUsers: __table({
     name: 'archive_users',
     indexes: [
@@ -377,6 +415,13 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, MyChannelMessagesRow),
+  myChannelRoleAccess: __table({
+    name: 'my_channel_role_access',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, MyChannelRoleAccessRow),
   myChannels: __table({
     name: 'my_channels',
     indexes: [
@@ -489,6 +534,27 @@ const tablesSchema = __schema({
     constraints: [
     ],
   }, MyServersRow),
+  mySpaceAuditLog: __table({
+    name: 'my_space_audit_log',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, MySpaceAuditLogRow),
+  mySpaceMemberRoles: __table({
+    name: 'my_space_member_roles',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, MySpaceMemberRolesRow),
+  mySpaceRoles: __table({
+    name: 'my_space_roles',
+    indexes: [
+    ],
+    constraints: [
+    ],
+  }, MySpaceRolesRow),
   myTypingStates: __table({
     name: 'my_typing_states',
     indexes: [
@@ -530,6 +596,7 @@ const reducersSchema = __reducers(
   __reducerSchema("archive_restore_ban", ArchiveRestoreBanReducer),
   __reducerSchema("archive_restore_block", ArchiveRestoreBlockReducer),
   __reducerSchema("archive_restore_channel", ArchiveRestoreChannelReducer),
+  __reducerSchema("archive_restore_channel_role_access", ArchiveRestoreChannelRoleAccessReducer),
   __reducerSchema("archive_restore_direct_message", ArchiveRestoreDirectMessageReducer),
   __reducerSchema("archive_restore_dm_server_invite", ArchiveRestoreDmServerInviteReducer),
   __reducerSchema("archive_restore_friend", ArchiveRestoreFriendReducer),
@@ -543,6 +610,8 @@ const reducersSchema = __reducers(
   __reducerSchema("archive_restore_read_state", ArchiveRestoreReadStateReducer),
   __reducerSchema("archive_restore_server", ArchiveRestoreServerReducer),
   __reducerSchema("archive_restore_server_member", ArchiveRestoreServerMemberReducer),
+  __reducerSchema("archive_restore_space_member_role", ArchiveRestoreSpaceMemberRoleReducer),
+  __reducerSchema("archive_restore_space_role", ArchiveRestoreSpaceRoleReducer),
   __reducerSchema("archive_restore_user", ArchiveRestoreUserReducer),
   __reducerSchema("ban_member", BanMemberReducer),
   __reducerSchema("block_user", BlockUserReducer),
@@ -553,6 +622,7 @@ const reducersSchema = __reducers(
   __reducerSchema("create_group", CreateGroupReducer),
   __reducerSchema("create_invite", CreateInviteReducer),
   __reducerSchema("create_server", CreateServerReducer),
+  __reducerSchema("create_space_role", CreateSpaceRoleReducer),
   __reducerSchema("decline_friend_request", DeclineFriendRequestReducer),
   __reducerSchema("decline_join_request", DeclineJoinRequestReducer),
   __reducerSchema("delete_channel", DeleteChannelReducer),
@@ -562,6 +632,7 @@ const reducersSchema = __reducers(
   __reducerSchema("delete_invite", DeleteInviteReducer),
   __reducerSchema("delete_message", DeleteMessageReducer),
   __reducerSchema("delete_server", DeleteServerReducer),
+  __reducerSchema("delete_space_role", DeleteSpaceRoleReducer),
   __reducerSchema("edit_direct_message", EditDirectMessageReducer),
   __reducerSchema("edit_group_message", EditGroupMessageReducer),
   __reducerSchema("edit_message", EditMessageReducer),
@@ -578,9 +649,11 @@ const reducersSchema = __reducers(
   __reducerSchema("mark_channel_read", MarkChannelReadReducer),
   __reducerSchema("mark_dm_read", MarkDmReadReducer),
   __reducerSchema("mark_group_read", MarkGroupReadReducer),
+  __reducerSchema("migrate_space_roles", MigrateSpaceRolesReducer),
   __reducerSchema("move_channel", MoveChannelReducer),
   __reducerSchema("move_channel_relative", MoveChannelRelativeReducer),
   __reducerSchema("move_channel_to", MoveChannelToReducer),
+  __reducerSchema("move_space_role", MoveSpaceRoleReducer),
   __reducerSchema("pin_message", PinMessageReducer),
   __reducerSchema("rebuild_storage_references", RebuildStorageReferencesReducer),
   __reducerSchema("register_user", RegisterUserReducer),
@@ -600,8 +673,10 @@ const reducersSchema = __reducers(
   __reducerSchema("send_group_message", SendGroupMessageReducer),
   __reducerSchema("send_message", SendMessageReducer),
   __reducerSchema("set_archive_service_identity", SetArchiveServiceIdentityReducer),
+  __reducerSchema("set_channel_access", SetChannelAccessReducer),
   __reducerSchema("set_channel_section", SetChannelSectionReducer),
   __reducerSchema("set_member_role", SetMemberRoleReducer),
+  __reducerSchema("set_member_space_role", SetMemberSpaceRoleReducer),
   __reducerSchema("set_presence_offline", SetPresenceOfflineReducer),
   __reducerSchema("set_server_discovery", SetServerDiscoveryReducer),
   __reducerSchema("set_server_icon", SetServerIconReducer),
@@ -622,6 +697,7 @@ const reducersSchema = __reducers(
   __reducerSchema("update_dm_voice_state", UpdateDmVoiceStateReducer),
   __reducerSchema("update_group_voice_state", UpdateGroupVoiceStateReducer),
   __reducerSchema("update_profile", UpdateProfileReducer),
+  __reducerSchema("update_space_role", UpdateSpaceRoleReducer),
   __reducerSchema("update_voice_state", UpdateVoiceStateReducer),
   __reducerSchema("use_invite", UseInviteReducer),
 );
@@ -651,6 +727,8 @@ type __SchemaWithTableAccessorAliases = Omit<typeof tablesSchema.schemaType, "ta
     readonly "archive_bans": Omit<typeof tablesSchema.schemaType.tables["archiveBans"], "accessorName"> & { readonly accessorName: "archive_bans" };
     /** @deprecated Use `archiveBlocks` instead. This alias will be removed in the next major version. */
     readonly "archive_blocks": Omit<typeof tablesSchema.schemaType.tables["archiveBlocks"], "accessorName"> & { readonly accessorName: "archive_blocks" };
+    /** @deprecated Use `archiveChannelRoleAccess` instead. This alias will be removed in the next major version. */
+    readonly "archive_channel_role_access": Omit<typeof tablesSchema.schemaType.tables["archiveChannelRoleAccess"], "accessorName"> & { readonly accessorName: "archive_channel_role_access" };
     /** @deprecated Use `archiveChannels` instead. This alias will be removed in the next major version. */
     readonly "archive_channels": Omit<typeof tablesSchema.schemaType.tables["archiveChannels"], "accessorName"> & { readonly accessorName: "archive_channels" };
     /** @deprecated Use `archiveDirectMessages` instead. This alias will be removed in the next major version. */
@@ -681,6 +759,10 @@ type __SchemaWithTableAccessorAliases = Omit<typeof tablesSchema.schemaType, "ta
     readonly "archive_server_members": Omit<typeof tablesSchema.schemaType.tables["archiveServerMembers"], "accessorName"> & { readonly accessorName: "archive_server_members" };
     /** @deprecated Use `archiveServers` instead. This alias will be removed in the next major version. */
     readonly "archive_servers": Omit<typeof tablesSchema.schemaType.tables["archiveServers"], "accessorName"> & { readonly accessorName: "archive_servers" };
+    /** @deprecated Use `archiveSpaceMemberRoles` instead. This alias will be removed in the next major version. */
+    readonly "archive_space_member_roles": Omit<typeof tablesSchema.schemaType.tables["archiveSpaceMemberRoles"], "accessorName"> & { readonly accessorName: "archive_space_member_roles" };
+    /** @deprecated Use `archiveSpaceRoles` instead. This alias will be removed in the next major version. */
+    readonly "archive_space_roles": Omit<typeof tablesSchema.schemaType.tables["archiveSpaceRoles"], "accessorName"> & { readonly accessorName: "archive_space_roles" };
     /** @deprecated Use `archiveUsers` instead. This alias will be removed in the next major version. */
     readonly "archive_users": Omit<typeof tablesSchema.schemaType.tables["archiveUsers"], "accessorName"> & { readonly accessorName: "archive_users" };
     /** @deprecated Use `discoverServerMemberCounts` instead. This alias will be removed in the next major version. */
@@ -691,6 +773,8 @@ type __SchemaWithTableAccessorAliases = Omit<typeof tablesSchema.schemaType, "ta
     readonly "my_blocks": Omit<typeof tablesSchema.schemaType.tables["myBlocks"], "accessorName"> & { readonly accessorName: "my_blocks" };
     /** @deprecated Use `myChannelMessages` instead. This alias will be removed in the next major version. */
     readonly "my_channel_messages": Omit<typeof tablesSchema.schemaType.tables["myChannelMessages"], "accessorName"> & { readonly accessorName: "my_channel_messages" };
+    /** @deprecated Use `myChannelRoleAccess` instead. This alias will be removed in the next major version. */
+    readonly "my_channel_role_access": Omit<typeof tablesSchema.schemaType.tables["myChannelRoleAccess"], "accessorName"> & { readonly accessorName: "my_channel_role_access" };
     /** @deprecated Use `myChannels` instead. This alias will be removed in the next major version. */
     readonly "my_channels": Omit<typeof tablesSchema.schemaType.tables["myChannels"], "accessorName"> & { readonly accessorName: "my_channels" };
     /** @deprecated Use `myDirectMessages` instead. This alias will be removed in the next major version. */
@@ -723,6 +807,12 @@ type __SchemaWithTableAccessorAliases = Omit<typeof tablesSchema.schemaType, "ta
     readonly "my_server_members": Omit<typeof tablesSchema.schemaType.tables["myServerMembers"], "accessorName"> & { readonly accessorName: "my_server_members" };
     /** @deprecated Use `myServers` instead. This alias will be removed in the next major version. */
     readonly "my_servers": Omit<typeof tablesSchema.schemaType.tables["myServers"], "accessorName"> & { readonly accessorName: "my_servers" };
+    /** @deprecated Use `mySpaceAuditLog` instead. This alias will be removed in the next major version. */
+    readonly "my_space_audit_log": Omit<typeof tablesSchema.schemaType.tables["mySpaceAuditLog"], "accessorName"> & { readonly accessorName: "my_space_audit_log" };
+    /** @deprecated Use `mySpaceMemberRoles` instead. This alias will be removed in the next major version. */
+    readonly "my_space_member_roles": Omit<typeof tablesSchema.schemaType.tables["mySpaceMemberRoles"], "accessorName"> & { readonly accessorName: "my_space_member_roles" };
+    /** @deprecated Use `mySpaceRoles` instead. This alias will be removed in the next major version. */
+    readonly "my_space_roles": Omit<typeof tablesSchema.schemaType.tables["mySpaceRoles"], "accessorName"> & { readonly accessorName: "my_space_roles" };
     /** @deprecated Use `myTypingStates` instead. This alias will be removed in the next major version. */
     readonly "my_typing_states": Omit<typeof tablesSchema.schemaType.tables["myTypingStates"], "accessorName"> & { readonly accessorName: "my_typing_states" };
     /** @deprecated Use `myVisibleUsers` instead. This alias will be removed in the next major version. */
@@ -753,6 +843,7 @@ const tableAccessorAliases = {
   "system_settings": "systemSettings",
   "archive_bans": "archiveBans",
   "archive_blocks": "archiveBlocks",
+  "archive_channel_role_access": "archiveChannelRoleAccess",
   "archive_channels": "archiveChannels",
   "archive_direct_messages": "archiveDirectMessages",
   "archive_dm_server_invites": "archiveDmServerInvites",
@@ -768,11 +859,14 @@ const tableAccessorAliases = {
   "archive_replication_status": "archiveReplicationStatus",
   "archive_server_members": "archiveServerMembers",
   "archive_servers": "archiveServers",
+  "archive_space_member_roles": "archiveSpaceMemberRoles",
+  "archive_space_roles": "archiveSpaceRoles",
   "archive_users": "archiveUsers",
   "discover_server_member_counts": "discoverServerMemberCounts",
   "my_bans": "myBans",
   "my_blocks": "myBlocks",
   "my_channel_messages": "myChannelMessages",
+  "my_channel_role_access": "myChannelRoleAccess",
   "my_channels": "myChannels",
   "my_direct_messages": "myDirectMessages",
   "my_dm_server_invites": "myDmServerInvites",
@@ -789,6 +883,9 @@ const tableAccessorAliases = {
   "my_read_states": "myReadStates",
   "my_server_members": "myServerMembers",
   "my_servers": "myServers",
+  "my_space_audit_log": "mySpaceAuditLog",
+  "my_space_member_roles": "mySpaceMemberRoles",
+  "my_space_roles": "mySpaceRoles",
   "my_typing_states": "myTypingStates",
   "my_visible_users": "myVisibleUsers",
   "my_voice_participants": "myVoiceParticipants",
@@ -821,6 +918,8 @@ export type DbView = __DbViewBase & {
   readonly "archive_bans": __DbViewBase["archiveBans"];
   /** @deprecated Use `archiveBlocks` instead. This alias will be removed in the next major version. */
   readonly "archive_blocks": __DbViewBase["archiveBlocks"];
+  /** @deprecated Use `archiveChannelRoleAccess` instead. This alias will be removed in the next major version. */
+  readonly "archive_channel_role_access": __DbViewBase["archiveChannelRoleAccess"];
   /** @deprecated Use `archiveChannels` instead. This alias will be removed in the next major version. */
   readonly "archive_channels": __DbViewBase["archiveChannels"];
   /** @deprecated Use `archiveDirectMessages` instead. This alias will be removed in the next major version. */
@@ -851,6 +950,10 @@ export type DbView = __DbViewBase & {
   readonly "archive_server_members": __DbViewBase["archiveServerMembers"];
   /** @deprecated Use `archiveServers` instead. This alias will be removed in the next major version. */
   readonly "archive_servers": __DbViewBase["archiveServers"];
+  /** @deprecated Use `archiveSpaceMemberRoles` instead. This alias will be removed in the next major version. */
+  readonly "archive_space_member_roles": __DbViewBase["archiveSpaceMemberRoles"];
+  /** @deprecated Use `archiveSpaceRoles` instead. This alias will be removed in the next major version. */
+  readonly "archive_space_roles": __DbViewBase["archiveSpaceRoles"];
   /** @deprecated Use `archiveUsers` instead. This alias will be removed in the next major version. */
   readonly "archive_users": __DbViewBase["archiveUsers"];
   /** @deprecated Use `discoverServerMemberCounts` instead. This alias will be removed in the next major version. */
@@ -861,6 +964,8 @@ export type DbView = __DbViewBase & {
   readonly "my_blocks": __DbViewBase["myBlocks"];
   /** @deprecated Use `myChannelMessages` instead. This alias will be removed in the next major version. */
   readonly "my_channel_messages": __DbViewBase["myChannelMessages"];
+  /** @deprecated Use `myChannelRoleAccess` instead. This alias will be removed in the next major version. */
+  readonly "my_channel_role_access": __DbViewBase["myChannelRoleAccess"];
   /** @deprecated Use `myChannels` instead. This alias will be removed in the next major version. */
   readonly "my_channels": __DbViewBase["myChannels"];
   /** @deprecated Use `myDirectMessages` instead. This alias will be removed in the next major version. */
@@ -893,6 +998,12 @@ export type DbView = __DbViewBase & {
   readonly "my_server_members": __DbViewBase["myServerMembers"];
   /** @deprecated Use `myServers` instead. This alias will be removed in the next major version. */
   readonly "my_servers": __DbViewBase["myServers"];
+  /** @deprecated Use `mySpaceAuditLog` instead. This alias will be removed in the next major version. */
+  readonly "my_space_audit_log": __DbViewBase["mySpaceAuditLog"];
+  /** @deprecated Use `mySpaceMemberRoles` instead. This alias will be removed in the next major version. */
+  readonly "my_space_member_roles": __DbViewBase["mySpaceMemberRoles"];
+  /** @deprecated Use `mySpaceRoles` instead. This alias will be removed in the next major version. */
+  readonly "my_space_roles": __DbViewBase["mySpaceRoles"];
   /** @deprecated Use `myTypingStates` instead. This alias will be removed in the next major version. */
   readonly "my_typing_states": __DbViewBase["myTypingStates"];
   /** @deprecated Use `myVisibleUsers` instead. This alias will be removed in the next major version. */
@@ -913,6 +1024,8 @@ export type Tables = __TablesBase & {
   readonly "archive_bans": __TablesBase["archiveBans"];
   /** @deprecated Use `archiveBlocks` instead. This alias will be removed in the next major version. */
   readonly "archive_blocks": __TablesBase["archiveBlocks"];
+  /** @deprecated Use `archiveChannelRoleAccess` instead. This alias will be removed in the next major version. */
+  readonly "archive_channel_role_access": __TablesBase["archiveChannelRoleAccess"];
   /** @deprecated Use `archiveChannels` instead. This alias will be removed in the next major version. */
   readonly "archive_channels": __TablesBase["archiveChannels"];
   /** @deprecated Use `archiveDirectMessages` instead. This alias will be removed in the next major version. */
@@ -943,6 +1056,10 @@ export type Tables = __TablesBase & {
   readonly "archive_server_members": __TablesBase["archiveServerMembers"];
   /** @deprecated Use `archiveServers` instead. This alias will be removed in the next major version. */
   readonly "archive_servers": __TablesBase["archiveServers"];
+  /** @deprecated Use `archiveSpaceMemberRoles` instead. This alias will be removed in the next major version. */
+  readonly "archive_space_member_roles": __TablesBase["archiveSpaceMemberRoles"];
+  /** @deprecated Use `archiveSpaceRoles` instead. This alias will be removed in the next major version. */
+  readonly "archive_space_roles": __TablesBase["archiveSpaceRoles"];
   /** @deprecated Use `archiveUsers` instead. This alias will be removed in the next major version. */
   readonly "archive_users": __TablesBase["archiveUsers"];
   /** @deprecated Use `discoverServerMemberCounts` instead. This alias will be removed in the next major version. */
@@ -953,6 +1070,8 @@ export type Tables = __TablesBase & {
   readonly "my_blocks": __TablesBase["myBlocks"];
   /** @deprecated Use `myChannelMessages` instead. This alias will be removed in the next major version. */
   readonly "my_channel_messages": __TablesBase["myChannelMessages"];
+  /** @deprecated Use `myChannelRoleAccess` instead. This alias will be removed in the next major version. */
+  readonly "my_channel_role_access": __TablesBase["myChannelRoleAccess"];
   /** @deprecated Use `myChannels` instead. This alias will be removed in the next major version. */
   readonly "my_channels": __TablesBase["myChannels"];
   /** @deprecated Use `myDirectMessages` instead. This alias will be removed in the next major version. */
@@ -985,6 +1104,12 @@ export type Tables = __TablesBase & {
   readonly "my_server_members": __TablesBase["myServerMembers"];
   /** @deprecated Use `myServers` instead. This alias will be removed in the next major version. */
   readonly "my_servers": __TablesBase["myServers"];
+  /** @deprecated Use `mySpaceAuditLog` instead. This alias will be removed in the next major version. */
+  readonly "my_space_audit_log": __TablesBase["mySpaceAuditLog"];
+  /** @deprecated Use `mySpaceMemberRoles` instead. This alias will be removed in the next major version. */
+  readonly "my_space_member_roles": __TablesBase["mySpaceMemberRoles"];
+  /** @deprecated Use `mySpaceRoles` instead. This alias will be removed in the next major version. */
+  readonly "my_space_roles": __TablesBase["mySpaceRoles"];
   /** @deprecated Use `myTypingStates` instead. This alias will be removed in the next major version. */
   readonly "my_typing_states": __TablesBase["myTypingStates"];
   /** @deprecated Use `myVisibleUsers` instead. This alias will be removed in the next major version. */

@@ -1,9 +1,10 @@
 use spacetimedb::{Identity, ReducerContext, Table};
 
 use crate::helpers::{
-    assert_or_err, find_channel, find_friend_row, require_account, require_channel_access,
+    assert_or_err, find_channel, find_friend_row, require_account,
 };
 use crate::reducers::groups::is_group_member;
+use crate::permissions::require_channel_access;
 use crate::schema::*;
 
 fn parse_channel_scope(scope_key: &str) -> Option<u64> {

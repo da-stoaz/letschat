@@ -1,7 +1,9 @@
 import { CompatibilityError, ensureServerCompatibility } from '../compatibility'
 import { DbConnection, tables } from '../../generated'
 import { cancelPendingRefreshes, watchLiveTables } from './events'
-import { syncAll, syncGroupState, resetClientState } from './sync'
+import { syncAll, syncAuditLog, syncGroupState, syncSpaceRoles, resetClientState } from './sync'
+import { useAuditLogStore } from '../../stores/auditLogStore'
+import { useSpaceRolesStore } from '../../stores/spaceRolesStore'
 import { useGroupStore } from '../../stores/groupStore'
 import { notify } from '../notifications'
 import { clearStoredAuthSessionToken } from '../authService'
@@ -24,6 +26,7 @@ export type SpacetimeDBClient = {
 let connection: DbConnection | null = null
 let subscriptionHandle: { unsubscribe: () => void } | null = null
 let groupSubscriptionHandle: { unsubscribe: () => void } | null = null
+let auditSubscriptionHandle: { unsubscribe: () => void } | null = null
 let connectPromise: Promise<void> | null = null
 let liveEventsEnabled = false
 let stopHistoryRefresh: (() => void) | null = null
@@ -92,6 +95,8 @@ function teardownConnection(closeSocket = false): void {
   subscriptionHandle = null
   try { groupSubscriptionHandle?.unsubscribe() } catch { /* it may have failed on an older module */ }
   groupSubscriptionHandle = null
+  try { auditSubscriptionHandle?.unsubscribe() } catch { /* it may have failed on an older module */ }
+  auditSubscriptionHandle = null
   liveEventsEnabled = false
   // A queued rebuild closes over THIS connection; running it after a reconnect
   // would repopulate the stores from a dead connection's cache.
@@ -347,6 +352,28 @@ async function connectWithUri(uri: string, database: string, reportErrors: boole
         tables.my_group_members,
         tables.my_group_messages,
         tables.my_group_voice_participants,
+      ])
+
+    // The space audit log and roles are optional for the same reason: older
+    // modules have no such views, so the Audit log and Roles tabs stay hidden
+    // and permissions fall back to the fixed Owner/Moderator/Member roles.
+    auditSubscriptionHandle = nextConnection
+      .subscriptionBuilder()
+      .onApplied(() => {
+        syncAuditLog(nextConnection)
+        syncSpaceRoles(nextConnection)
+        useAuditLogStore.getState().setSupported(true)
+        useSpaceRolesStore.getState().setSupported(true)
+      })
+      .onError(() => {
+        useAuditLogStore.getState().setSupported(false)
+        useSpaceRolesStore.getState().setSupported(false)
+      })
+      .subscribe([
+        tables.my_space_audit_log,
+        tables.my_space_roles,
+        tables.my_space_member_roles,
+        tables.my_channel_role_access,
       ])
 
     await firstSyncApplied

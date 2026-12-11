@@ -58,6 +58,34 @@ export interface ServerMember {
   timeoutUntil: string | null
 }
 
+/** One change to a space, readable by its moderators and owner. */
+/** A named role in one space; see `lib/permissions.ts` for the bits. */
+export interface SpaceRole {
+  id: u64
+  serverId: u64
+  name: string
+  /** `#rrggbb`, or null for the default text color. */
+  color: string | null
+  permissions: number
+  /** Higher sits above lower; members act only on those below their top role. */
+  position: number
+  /** The built-in Moderator role: editable, not deletable. */
+  legacyModerator: boolean
+}
+
+export interface SpaceAuditEntry {
+  id: number
+  serverId: u64
+  actorIdentity: Identity
+  /** Stable key such as `member.ban`; see `features/server-manage/auditLog.ts`. */
+  action: string
+  targetIdentity: Identity | null
+  /** The target's username when the entry was written. */
+  targetUsername: string | null
+  detail: string | null
+  createdAt: string
+}
+
 export interface Ban {
   serverId: u64
   userIdentity: Identity

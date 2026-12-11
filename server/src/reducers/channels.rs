@@ -1,6 +1,8 @@
 use spacetimedb::{ReducerContext, Table};
 
-use crate::helpers::{assert_or_err, find_channel, next_id, require_account, require_mod_or_owner};
+use crate::helpers::{assert_or_err, audit, find_channel, next_id, require_account};
+use crate::permissions::{ensure_moderator_role, require_permission, set_channel_restriction, MANAGE_CHANNELS};
+use crate::limits::{rate_limit, Bucket};
 use crate::schema::*;
 use crate::storage_refs::{message_owner_key, remove_references};
 
@@ -96,6 +98,9 @@ fn move_channel_to_position(
 }
 
 pub(super) fn delete_channel_with_dependencies(ctx: &ReducerContext, channel_id: u64) {
+    for row in ctx.db.channel_role_access().channel_id().filter(channel_id).collect::<Vec<_>>() {
+        ctx.db.channel_role_access().access_key().delete(&row.access_key);
+    }
     let message_ids: Vec<u64> = ctx
         .db
         .message()
@@ -158,7 +163,8 @@ pub fn create_channel(
     moderator_only: bool,
 ) -> Result<(), String> {
     require_account(ctx)?;
-    require_mod_or_owner(ctx, server_id, ctx.sender())?;
+    rate_limit(ctx, Bucket::Create)?;
+    require_permission(ctx, server_id, MANAGE_CHANNELS)?;
     assert_or_err(
         (1..=100).contains(&name.len()),
         "channel name must be 1-100 chars",
@@ -167,16 +173,24 @@ pub fn create_channel(
 
     let next_position = section_channels_sorted(ctx, server_id, &normalized_section).len() as u32;
 
-    ctx.db.channel().insert(Channel {
+    let audit_name = name.clone();
+    let mut channel = ctx.db.channel().insert(Channel {
         id: next_id!(ctx, channel, id),
         server_id,
         name,
         kind,
         position: next_position,
         section: normalized_section,
-        moderator_only,
+        moderator_only: false,
     });
+    // The pre-roles flag: restricted to the Moderator role.
+    if moderator_only {
+        let moderator = ensure_moderator_role(ctx, server_id);
+        set_channel_restriction(ctx, &mut channel, Some(&[moderator.id]));
+        ctx.db.channel().id().update(channel);
+    }
 
+    audit(ctx, server_id, "channel.create", None, Some(audit_name));
     Ok(())
 }
 
@@ -190,7 +204,7 @@ pub fn update_channel(
 ) -> Result<(), String> {
     require_account(ctx)?;
     let mut channel_row = find_channel(ctx, channel_id)?;
-    require_mod_or_owner(ctx, channel_row.server_id, ctx.sender())?;
+    require_permission(ctx, channel_row.server_id, MANAGE_CHANNELS)?;
 
     if let Some(new_name) = name {
         assert_or_err(
@@ -199,14 +213,23 @@ pub fn update_channel(
         )?;
         channel_row.name = new_name;
     }
+    // The pre-roles flag. Turning it on keeps an existing role list; a channel
+    // that wasn't restricted becomes Moderator-only.
     if let Some(mod_only) = moderator_only {
-        channel_row.moderator_only = mod_only;
+        if !mod_only {
+            set_channel_restriction(ctx, &mut channel_row, None);
+        } else if !channel_row.moderator_only {
+            let moderator = ensure_moderator_role(ctx, channel_row.server_id);
+            set_channel_restriction(ctx, &mut channel_row, Some(&[moderator.id]));
+        }
     }
     if let Some(new_position) = position {
         channel_row.position = new_position;
     }
 
+    let (server_id, audit_name) = (channel_row.server_id, channel_row.name.clone());
     ctx.db.channel().id().update(channel_row);
+    audit(ctx, server_id, "channel.update", None, Some(audit_name));
     Ok(())
 }
 
@@ -218,7 +241,7 @@ pub fn set_channel_section(
 ) -> Result<(), String> {
     require_account(ctx)?;
     let channel_row = find_channel(ctx, channel_id)?;
-    require_mod_or_owner(ctx, channel_row.server_id, ctx.sender())?;
+    require_permission(ctx, channel_row.server_id, MANAGE_CHANNELS)?;
 
     let normalized_section = normalize_channel_section(section)?;
     if same_channel_section(&channel_row.section, &normalized_section) {
@@ -230,6 +253,7 @@ pub fn set_channel_section(
         .filter(|row| row.id != channel_row.id)
         .count() as u32;
 
+    audit(ctx, channel_row.server_id, "channel.move", None, Some(channel_row.name.clone()));
     move_channel_to_position(ctx, channel_row, &normalized_section, next_position);
     Ok(())
 }
@@ -243,7 +267,7 @@ pub fn move_channel(ctx: &ReducerContext, channel_id: u64, direction: i32) -> Re
     )?;
 
     let channel_row = find_channel(ctx, channel_id)?;
-    require_mod_or_owner(ctx, channel_row.server_id, ctx.sender())?;
+    require_permission(ctx, channel_row.server_id, MANAGE_CHANNELS)?;
 
     let siblings: Vec<Channel> = section_channels_sorted(ctx, channel_row.server_id, &channel_row.section);
     let index = siblings
@@ -263,6 +287,7 @@ pub fn move_channel(ctx: &ReducerContext, channel_id: u64, direction: i32) -> Re
         index + 1
     };
 
+    audit(ctx, channel_row.server_id, "channel.move", None, Some(channel_row.name.clone()));
     let target_section = channel_row.section.clone();
     move_channel_to_position(ctx, channel_row, &target_section, target_index as u32);
     Ok(())
@@ -277,9 +302,10 @@ pub fn move_channel_to(
 ) -> Result<(), String> {
     require_account(ctx)?;
     let channel_row = find_channel(ctx, channel_id)?;
-    require_mod_or_owner(ctx, channel_row.server_id, ctx.sender())?;
+    require_permission(ctx, channel_row.server_id, MANAGE_CHANNELS)?;
 
     let normalized_section = normalize_channel_section(section)?;
+    audit(ctx, channel_row.server_id, "channel.move", None, Some(channel_row.name.clone()));
     move_channel_to_position(ctx, channel_row, &normalized_section, position);
     Ok(())
 }
@@ -295,7 +321,7 @@ pub fn move_channel_relative(
     assert_or_err(channel_id != target_channel_id, "source and target channel must differ")?;
 
     let channel_row = find_channel(ctx, channel_id)?;
-    require_mod_or_owner(ctx, channel_row.server_id, ctx.sender())?;
+    require_permission(ctx, channel_row.server_id, MANAGE_CHANNELS)?;
 
     let target_row = find_channel(ctx, target_channel_id)?;
     assert_or_err(
@@ -320,6 +346,7 @@ pub fn move_channel_relative(
         target_index
     };
 
+    audit(ctx, channel_row.server_id, "channel.move", None, Some(channel_row.name.clone()));
     move_channel_to_position(ctx, channel_row, &target_section, insert_index as u32);
     Ok(())
 }
@@ -328,7 +355,7 @@ pub fn move_channel_relative(
 pub fn delete_channel(ctx: &ReducerContext, channel_id: u64) -> Result<(), String> {
     require_account(ctx)?;
     let channel_row = find_channel(ctx, channel_id)?;
-    require_mod_or_owner(ctx, channel_row.server_id, ctx.sender())?;
+    require_permission(ctx, channel_row.server_id, MANAGE_CHANNELS)?;
 
     if is_message_channel(&channel_row.kind) {
         let message_channel_count = ctx
@@ -345,6 +372,7 @@ pub fn delete_channel(ctx: &ReducerContext, channel_id: u64) -> Result<(), Strin
     }
 
     delete_channel_with_dependencies(ctx, channel_id);
+    audit(ctx, channel_row.server_id, "channel.delete", None, Some(channel_row.name));
     Ok(())
 }
 
@@ -355,7 +383,7 @@ pub fn delete_channel_section(
     section: Option<String>,
 ) -> Result<(), String> {
     require_account(ctx)?;
-    require_mod_or_owner(ctx, server_id, ctx.sender())?;
+    require_permission(ctx, server_id, MANAGE_CHANNELS)?;
 
     let normalized_section = normalize_channel_section(section)?;
     let section_channels: Vec<Channel> = ctx
@@ -392,5 +420,6 @@ pub fn delete_channel_section(
         delete_channel_with_dependencies(ctx, channel_id);
     }
 
+    audit(ctx, server_id, "section.delete", None, normalized_section.clone());
     Ok(())
 }

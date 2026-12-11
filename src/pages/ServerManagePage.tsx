@@ -6,12 +6,18 @@ import { useConnectionStore } from '../stores/connectionStore'
 import { useMembersStore, type ServerMemberWithUser } from '../stores/membersStore'
 import { useJoinRequestStore, type JoinRequestWithUser } from '../stores/joinRequestStore'
 import { useServersStore } from '../stores/serversStore'
-import { useServerRole } from '../hooks/useServerRole'
-import { canManageChannels } from '../lib/permissions'
+import { useSpaceStanding } from '../hooks/useSpaceStanding'
+import {
+  BAN_MEMBERS, canOpenSpaceSettings, hasPermission, MANAGE_CHANNELS, MANAGE_JOIN_REQUESTS, MANAGE_ROLES, MANAGE_SPACE, VIEW_AUDIT_LOG,
+} from '../lib/permissions'
+import { useSpaceRolesStore } from '../stores/spaceRolesStore'
+import { RolesTab } from '../features/server-manage/RolesTab'
 import type { Channel, ServerInvitePolicy } from '../types/domain'
 import { ChannelsTab } from '../features/server-manage/ChannelsTab'
 import { MembersTab } from '../features/server-manage/MembersTab'
 import { RequestsTab } from '../features/server-manage/RequestsTab'
+import { AuditLogTab } from '../features/server-manage/AuditLogTab'
+import { useAuditLogStore } from '../stores/auditLogStore'
 import { ServerTab } from '../features/server-manage/ServerTab'
 import { ServerManageDialogs } from '../features/server-manage/Dialogs'
 import { channelGroupKey, memberLabel, sectionKey, sectionLabel } from '../features/server-manage/helpers'
@@ -34,11 +40,13 @@ export function ServerManagePage() {
   const numericServerId = Number(serverId)
   const selfIdentity = useConnectionStore((s) => s.identity)
   const setActiveServerId = useServersStore((s) => s.setActiveServerId)
-  const role = useServerRole(Number.isFinite(numericServerId) ? numericServerId : null)
+  const standing = useSpaceStanding(Number.isFinite(numericServerId) ? numericServerId : null)
   const server = useServersStore((s) => s.servers.find((entry) => entry.id === numericServerId) ?? null)
   const members = useMembersStore((s) => s.membersByServer[numericServerId] ?? [])
   const joinRequests = useJoinRequestStore((s) => s.requestsByServer[numericServerId] ?? EMPTY_JOIN_REQUESTS)
   const channels = useChannelsStore((s) => s.channelsByServer[numericServerId] ?? [])
+  const auditLogSupported = useAuditLogStore((s) => s.supported)
+  const rolesSupported = useSpaceRolesStore((s) => s.supported)
 
   const [showEditServer, setShowEditServer] = useState(false)
   const [showDeleteServer, setShowDeleteServer] = useState(false)
@@ -54,9 +62,13 @@ export function ServerManagePage() {
   const [invitePolicySaving, setInvitePolicySaving] = useState(false)
   const [discoverySaving, setDiscoverySaving] = useState(false)
 
-  const isOwner = role === 'Owner'
-  const canModerateMembers = role === 'Owner' || role === 'Moderator'
-  const canManageServerChannels = role ? canManageChannels(role) : false
+  const isOwner = standing?.isOwner ?? false
+  const canManageSpace = hasPermission(standing, MANAGE_SPACE)
+  const canManageServerChannels = hasPermission(standing, MANAGE_CHANNELS)
+  const canSeeBans = hasPermission(standing, BAN_MEMBERS)
+  const canHandleRequests = hasPermission(standing, MANAGE_JOIN_REQUESTS)
+  const showRoles = rolesSupported && hasPermission(standing, MANAGE_ROLES)
+  const showAudit = auditLogSupported && hasPermission(standing, VIEW_AUDIT_LOG)
 
   const sortedMembers = useMemo(() => {
     const rolePriority: Record<ServerMemberWithUser['role'], number> = {
@@ -116,7 +128,7 @@ export function ServerManagePage() {
   const closeMemberAction = () => setMemberAction(null)
 
   const updateInvitePolicy = async (nextPolicy: ServerInvitePolicy) => {
-    if (!isOwner || !server || nextPolicy === server.invitePolicy) return
+    if (!canManageSpace || !server || nextPolicy === server.invitePolicy) return
     setInvitePolicySaving(true)
     try {
       await reducers.setServerInvitePolicy(server.id, nextPolicy)
@@ -130,7 +142,7 @@ export function ServerManagePage() {
   }
 
   const updateDiscovery = async (isDiscoverable: boolean, description: string | null) => {
-    if (!isOwner || !server) return false
+    if (!canManageSpace || !server) return false
     setDiscoverySaving(true)
     try {
       await reducers.setServerDiscovery(server.id, isDiscoverable, description)
@@ -146,7 +158,7 @@ export function ServerManagePage() {
   }
 
   const updateTags = async (tags: string[]) => {
-    if (!isOwner || !server) return false
+    if (!canManageSpace || !server) return false
     setDiscoverySaving(true)
     try {
       await reducers.setServerTags(server.id, tags)
@@ -241,7 +253,7 @@ export function ServerManagePage() {
     )
   }
 
-  if (role === null) {
+  if (standing === null) {
     return (
       <Card className="h-full border-border/70 bg-card/70">
         <CardHeader>
@@ -252,7 +264,7 @@ export function ServerManagePage() {
     )
   }
 
-  if (role === 'Member') {
+  if (!canOpenSpaceSettings(standing)) {
     return <Navigate to={serverHomePath} replace />
   }
 
@@ -278,29 +290,36 @@ export function ServerManagePage() {
             <TabsList className="w-full">
               <TabsTrigger value="server" className="flex-1">Space</TabsTrigger>
               <TabsTrigger value="members" className="flex-1">Members</TabsTrigger>
-              <TabsTrigger value="requests" className="flex-1 gap-1.5">
+              {canHandleRequests ? <TabsTrigger value="requests" className="flex-1 gap-1.5">
                 Requests
                 {joinRequests.length > 0 ? (
                   <span className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">
                     {joinRequests.length}
                   </span>
                 ) : null}
-              </TabsTrigger>
+              </TabsTrigger> : null}
               <TabsTrigger value="channels" className="flex-1">Channels</TabsTrigger>
+              {showRoles ? <TabsTrigger value="roles" className="flex-1">Roles</TabsTrigger> : null}
+              {showAudit ? (
+                <TabsTrigger value="audit" className="flex-1">Audit log</TabsTrigger>
+              ) : null}
             </TabsList>
 
             <TabsContent value="members" className="min-h-0 flex-1">
               <MembersTab
+                serverId={server.id}
                 sortedMembers={sortedMembers}
                 selfIdentity={selfIdentity}
-                canModerateMembers={canModerateMembers}
+                canSeeBans={canSeeBans}
                 onSetMemberAction={setMemberAction}
               />
             </TabsContent>
 
-            <TabsContent value="requests" className="min-h-0 flex-1">
-              <RequestsTab serverId={server.id} joinRequests={joinRequests} />
-            </TabsContent>
+            {canHandleRequests ? (
+              <TabsContent value="requests" className="min-h-0 flex-1">
+                <RequestsTab serverId={server.id} joinRequests={joinRequests} />
+              </TabsContent>
+            ) : null}
 
             <TabsContent value="channels" className="min-h-0 flex-1">
               <ChannelsTab
@@ -318,10 +337,23 @@ export function ServerManagePage() {
               />
             </TabsContent>
 
+            {showRoles ? (
+              <TabsContent value="roles" className="min-h-0 flex-1">
+                <RolesTab serverId={server.id} standing={standing} />
+              </TabsContent>
+            ) : null}
+
+            {showAudit ? (
+              <TabsContent value="audit" className="min-h-0 flex-1">
+                <AuditLogTab serverId={server.id} />
+              </TabsContent>
+            ) : null}
+
             <TabsContent value="server" className="min-h-0 flex-1">
               <ServerTab
                 server={server}
                 isOwner={isOwner}
+                canManageSpace={canManageSpace}
                 invitePolicySaving={invitePolicySaving}
                 discoverySaving={discoverySaving}
                 onOpenEditServer={() => setShowEditServer(true)}

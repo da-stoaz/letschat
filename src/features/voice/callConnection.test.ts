@@ -28,7 +28,7 @@ vi.mock('zustand', async (importOriginal) => {
 
 const channel = { id: 2, serverId: 1, name: 'General', kind: 'Voice', section: null, position: 0, moderatorOnly: false } as const
 const barProps: ServerChannelBarProps = {
-  activeServer: null, activeChannelId: 2, role: null, channels: [channel], activeChannelsCount: 1,
+  activeServer: null, activeChannelId: 2, channels: [channel], activeChannelsCount: 1,
   unreadByChannel: {}, participantsByChannel: {}, joinedVoiceChannelId: 2,
   activeSpeakerIdentityKeys: new Set(), memberProfileByIdentity: new Map(),
   onOpenCreateChannel() {}, onSpaceAction() {},

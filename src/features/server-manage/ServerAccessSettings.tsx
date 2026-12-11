@@ -18,7 +18,7 @@ const TAG_MAX_LEN = 24
 
 export type ServerAccessSettingsProps = {
   server: Server
-  isOwner: boolean
+  canEdit: boolean
   invitePolicySaving: boolean
   discoverySaving: boolean
   onUpdateInvitePolicy: (policy: ServerInvitePolicy) => void
@@ -26,7 +26,7 @@ export type ServerAccessSettingsProps = {
   onUpdateTags: (tags: string[]) => Promise<boolean>
 }
 
-function ServerTagSettings({ server, isOwner, discoverySaving, onUpdateTags }: Pick<ServerAccessSettingsProps, 'server' | 'isOwner' | 'discoverySaving' | 'onUpdateTags'>) {
+function ServerTagSettings({ server, canEdit, discoverySaving, onUpdateTags }: Pick<ServerAccessSettingsProps, 'server' | 'canEdit' | 'discoverySaving' | 'onUpdateTags'>) {
   const [tagsError, setTagsError] = useState<string | null>(null)
   // Tags apply immediately on add/remove (optimistic-local, like the toggle).
   const [tags, setTags] = useState<string[]>(server.tags)
@@ -65,7 +65,7 @@ function ServerTagSettings({ server, isOwner, discoverySaving, onUpdateTags }: P
         {tags.map((tag) => (
           <Badge key={tag} variant="secondary" className="gap-1 pr-1">
             {tag}
-            {isOwner ? (
+            {canEdit ? (
               <button
                 type="button"
                 onClick={() => removeTag(tag)}
@@ -82,7 +82,7 @@ function ServerTagSettings({ server, isOwner, discoverySaving, onUpdateTags }: P
           <span className="text-[11px] text-muted-foreground">No tags yet.</span>
         ) : null}
       </div>
-      {isOwner && tags.length < MAX_TAGS ? (
+      {canEdit && tags.length < MAX_TAGS ? (
         <Input
           value={tagDraft}
           onChange={(e) => setTagDraft(e.target.value.slice(0, TAG_MAX_LEN))}
@@ -106,7 +106,7 @@ function ServerTagSettings({ server, isOwner, discoverySaving, onUpdateTags }: P
   )
 }
 
-export function ServerAccessSettings({ server, isOwner, invitePolicySaving, discoverySaving, onUpdateInvitePolicy, onUpdateDiscovery, onUpdateTags }: ServerAccessSettingsProps) {
+export function ServerAccessSettings({ server, canEdit, invitePolicySaving, discoverySaving, onUpdateInvitePolicy, onUpdateDiscovery, onUpdateTags }: ServerAccessSettingsProps) {
   // Discovery applies immediately. The toggle is optimistic-local (instant, and
   // a consistent source for the blur-commit below — reading the prop mid-save
   // could send a stale value). Description is the one free-text field, so it
@@ -157,7 +157,7 @@ export function ServerAccessSettings({ server, isOwner, invitePolicySaving, disc
           <Select
             value={server.invitePolicy}
             onValueChange={(value) => onUpdateInvitePolicy(value as ServerInvitePolicy)}
-            disabled={!isOwner || invitePolicySaving}
+            disabled={!canEdit || invitePolicySaving}
           >
             <SelectTrigger className="w-full">
               <SelectValue>{invitePolicyLabel(server.invitePolicy)}</SelectValue>
@@ -205,7 +205,7 @@ export function ServerAccessSettings({ server, isOwner, invitePolicySaving, disc
             <Switch
               checked={discoverable}
               onCheckedChange={toggleDiscoverable}
-              disabled={!isOwner || discoverySaving}
+              disabled={!canEdit || discoverySaving}
               aria-label="List on Discover"
             />
           </div>
@@ -218,11 +218,11 @@ export function ServerAccessSettings({ server, isOwner, invitePolicySaving, disc
               placeholder="Briefly describe this space — shown on its Discover card."
               rows={3}
               maxLength={DESCRIPTION_MAX}
-              disabled={!isOwner || discoverySaving}
+              disabled={!canEdit || discoverySaving}
             />
             <div className="flex items-center justify-between">
               <p className="text-[11px] text-muted-foreground">
-                {isOwner ? 'Saved when you click away.' : 'Only the owner can edit this.'}
+                {canEdit ? 'Saved when you click away.' : 'Needs the Manage space permission.'}
               </p>
               <p className="text-[11px] tabular-nums text-muted-foreground">
                 {description.length}/{DESCRIPTION_MAX}
@@ -234,7 +234,7 @@ export function ServerAccessSettings({ server, isOwner, invitePolicySaving, disc
             <p>{discoveryError}</p>
             {description.trim() !== (server.description ?? '').trim() && <Button size="sm" variant="outline" disabled={discoverySaving} onClick={commitDescriptionIfChanged}>Retry description</Button>}
           </div>}
-          <ServerTagSettings server={server} isOwner={isOwner} discoverySaving={discoverySaving} onUpdateTags={onUpdateTags} />
+          <ServerTagSettings server={server} canEdit={canEdit} discoverySaving={discoverySaving} onUpdateTags={onUpdateTags} />
         </section>
       </CardContent>
     </Card>

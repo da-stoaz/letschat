@@ -3,7 +3,6 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using CoreApi.Configuration;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.IdentityModel.Tokens;
 
 namespace CoreApi.Services;
@@ -15,101 +14,79 @@ namespace CoreApi.Services;
 /// in SpacetimeDB rather than Postgres.
 ///
 /// <para>
-/// Authenticates with the module owner's long-lived bearer token configured via
-/// <see cref="ServiceOptions.SpacetimeServiceToken"/>. The module's
-/// <c>init</c> reducer gives that publisher identity its dedicated admin row —
-/// see the <c>SPACETIMEDB_SERVICE_TOKEN</c> doc comment on
-/// <see cref="ServiceOptions"/>.
+/// Admin reducers are signed with core-api's own control-plane identity (see
+/// <see cref="SpacetimeTokenService.ControlPlaneSubject"/>); the module owner's
+/// token is needed only to pin the trusted issuer that identity derives from.
 /// </para>
 /// </summary>
 public sealed class SpacetimeClient(
     IHttpClientFactory httpFactory,
     ServiceOptions options,
     SpacetimeTokenService tokens,
-    IServiceScopeFactory scopes,
     ILogger<SpacetimeClient> logger)
 {
     private const string ClientName = "spacetimedb";
     internal const string StorageCleanupAuthorizationSentinel = "__letschat_cleanup_authorized__";
     /// <summary>
-    /// Builds the ordered list of credentials an admin reducer call may be signed
-    /// with. Which one actually holds admin changes across the OIDC identity
-    /// migration, so both are offered and the caller tries them in turn.
+    /// The credentials an admin reducer call may be signed with, in order:
     ///
     /// <para>
-    /// <b>1. The configured <see cref="ServiceOptions.SpacetimeServiceToken"/></b>
-    /// — the explicitly provisioned bootstrap credential. It is the one that holds
-    /// admin <em>before</em> the migration runs, and indefinitely if it belongs to
-    /// a dedicated service identity rather than a user account.
+    /// <b>1. core-api's control-plane token</b>, minted for
+    /// <see cref="SpacetimeTokenService.ControlPlaneSubject"/>. The module treats
+    /// that identity (derived from the pinned issuer) as an instance admin, with
+    /// no <c>User</c> row, publisher token or signed-in admin account behind it.
+    /// Offered only once the issuer is known to be pinned, because before that
+    /// the module has no control plane to recognise.
     /// </para>
     ///
     /// <para>
-    /// <b>2. Freshly minted tokens for ASP.NET <c>Admin</c>-role accounts</b> —
-    /// core-api is the OIDC issuer, so it can mint for any account; the resulting
-    /// identity is <c>derive(account.Id)</c>, exactly what that account's module
-    /// <c>User</c> row carries <em>after</em> the re-key. This is what survives the
-    /// migration stranding a static token that was minted against a user's
-    /// pre-OIDC identity (that identity loses its <c>User</c> row, so it is no
-    /// longer admin). Every admin is offered because only those that have actually
-    /// signed into the client have a module <c>User</c> row at all.
+    /// <b>2. The module owner's token</b> (<see cref="ServiceToken"/>), needed
+    /// only to pin the issuer the first time, or to re-pin a changed one.
     /// </para>
     ///
-    /// <para>Empty when neither exists — callers no-op rather than firing an
+    /// <para>Empty when neither applies; callers then no-op instead of firing an
     /// unauthenticated call.</para>
     /// </summary>
-    private async Task<IReadOnlyList<string>> ResolveAdminTokensAsync()
+    private List<string> ResolveAdminTokens()
     {
         var candidates = new List<string>();
-
-        // 1. The explicitly provisioned bootstrap credential. Correct before the
-        //    identity migration (and forever, if it's a dedicated service identity
-        //    rather than a user account's token).
+        if (Volatile.Read(ref _trustedIssuerPinned))
+        {
+            candidates.Add(ControlPlaneToken());
+        }
         if (ServiceToken() is { } serviceToken)
         {
             candidates.Add(serviceToken);
         }
-
-        // 2. Freshly minted tokens for accounts holding the ASP.NET Admin role.
-        //    Their identity is derive(account.Id) — the identity that account's
-        //    module User row carries after the migration — so this is the path
-        //    that keeps working once a re-key strands a user-account-derived
-        //    static token. Several admins may exist and only some have a module
-        //    User row (an admin-panel-only account never registered one), so all
-        //    are offered.
-        try
-        {
-            using var scope = scopes.CreateScope();
-            var users = scope.ServiceProvider
-                .GetRequiredService<UserManager<Data.ApplicationUser>>();
-            foreach (var admin in await users.GetUsersInRoleAsync(DbInitializer.AdminRole))
-            {
-                candidates.Add(tokens.Mint(admin.Id, admin.TokenGeneration));
-            }
-        }
-        catch
-        {
-            // Identity store unavailable (e.g. very early startup) — the
-            // configured token above still stands on its own.
-        }
-
         return candidates;
     }
 
     /// <summary>
+    /// Minted per call and never stored. Short-lived because it is an
+    /// instance-admin bearer: a copy that leaks (a proxy log, a heap dump) must
+    /// not stay useful for the 30 days an account token lives.
+    /// </summary>
+    private string ControlPlaneToken() =>
+        tokens.Mint(SpacetimeTokenService.ControlPlaneSubject, lifetime: TimeSpan.FromMinutes(5));
+
+    /// <summary>
     /// Calls an admin-gated reducer, trying each available admin credential until
     /// one is accepted. A credential the module rejects as non-admin (401/403) is
-    /// skipped rather than surfaced — this is what makes admin operations
-    /// self-healing across the identity migration, where which credential holds
-    /// admin changes. Any other failure, or exhausting all credentials, throws.
+    /// skipped rather than surfaced, so the owner token still works while the
+    /// control plane does not exist yet (issuer unpinned or changed). Any other
+    /// failure, or exhausting all credentials, throws.
     /// </summary>
-    private async Task<string> PostAdminReducerAsync(string reducer, object args, CancellationToken ct)
+    private Task<string> PostAdminReducerAsync(string reducer, object args, CancellationToken ct) =>
+        PostAdminReducerAsync(reducer, args, ResolveAdminTokens(), ct);
+
+    private async Task<string> PostAdminReducerAsync(
+        string reducer, object args, IReadOnlyList<string> candidates, CancellationToken ct)
     {
-        var candidates = await ResolveAdminTokensAsync();
         if (candidates.Count == 0)
         {
             throw new InvalidOperationException(
-                $"No SpacetimeDB admin credential available for {reducer} (no Admin account to "
-                + "mint for, and SPACETIMEDB_SERVICE_TOKEN is unset). See ServiceOptions.");
+                $"No SpacetimeDB admin credential available for {reducer}: the trusted issuer is "
+                + "not pinned yet and no module-owner token is configured. See ServiceOptions.");
         }
 
         var http = httpFactory.CreateClient(ClientName);
@@ -171,7 +148,8 @@ public sealed class SpacetimeClient(
         return content;
     }
 
-    public bool IsConfigured => ServiceToken() is not null;
+    /// <summary>True when admin reducer calls can be signed: the issuer is pinned (so the control-plane token works) or a module-owner token is configured.</summary>
+    public bool IsConfigured => Volatile.Read(ref _trustedIssuerPinned) || ServiceToken() is not null;
 
     /// <summary>
     /// The module owner's credential: <c>SPACETIMEDB_SERVICE_TOKEN</c> if set,
@@ -251,7 +229,7 @@ public sealed class SpacetimeClient(
         var identity = IdentityOfToken(await File.ReadAllTextAsync(path, ct))
             ?? throw new InvalidOperationException($"{path} does not hold a SpacetimeDB token.");
         if (identity == _registeredArchiveIdentity) return true;
-        if ((await ResolveAdminTokensAsync()).Count == 0) return false;
+        if (ResolveAdminTokens().Count == 0) return false;
 
         // set_archive_service_identity(Identity): an Identity is a one-field
         // product, so the single argument is ["0x<hex>"].
@@ -623,6 +601,18 @@ public sealed class SpacetimeClient(
         }
     }
 
+    /// <summary>
+    /// Runs the module's idempotent <c>migrate_space_roles</c>: every space gets
+    /// its Moderator role, held by its moderators and let into its
+    /// moderator-only channels. Returns false while no admin credential exists.
+    /// </summary>
+    public async Task<bool> MigrateSpaceRolesAsync(CancellationToken ct = default)
+    {
+        if (ResolveAdminTokens().Count == 0) return false;
+        await PostAdminReducerAsync("migrate_space_roles", Array.Empty<object>(), ct);
+        return true;
+    }
+
     /// <summary>One statement's result from the SpacetimeDB <c>/sql</c> endpoint.</summary>
     private sealed record SqlStatementResult(List<List<JsonElement>>? Rows);
 
@@ -824,7 +814,7 @@ public sealed class SpacetimeClient(
             return false;
         }
 
-        if ((await ResolveAdminTokensAsync()).Count == 0)
+        if (ResolveAdminTokens().Count == 0)
         {
             return false;
         }
@@ -855,9 +845,9 @@ public sealed class SpacetimeClient(
     /// </para>
     ///
     /// <para>
-    /// Best-effort and idempotent, and it needs an admin credential. The module
-    /// owner receives that credential during <c>init</c>; core-api uses it when
-    /// <c>SPACETIMEDB_SERVICE_TOKEN</c> is configured. This is called both at
+    /// Best-effort and idempotent. The first pin needs the module owner's token
+    /// (admin since <c>init</c>); once pinned, the control-plane token re-pins the
+    /// same issuer, so a restart without the owner token still works. Called at
     /// startup and whenever an admin signs in; later calls are skipped via
     /// <see cref="_trustedIssuerPinned"/>. Until it succeeds the module rejects
     /// new registrations.
@@ -872,9 +862,14 @@ public sealed class SpacetimeClient(
             return true;
         }
 
-        if ((await ResolveAdminTokensAsync()).Count == 0)
+        // The control-plane token succeeds exactly when this issuer is already
+        // pinned (the module derives the control plane from it), which is how a
+        // restarted core-api without the owner token learns it can proceed. The
+        // owner token is only needed for the first pin, or to change the issuer.
+        var candidates = new List<string> { ControlPlaneToken() };
+        if (ServiceToken() is { } serviceToken)
         {
-            return false;
+            candidates.Add(serviceToken);
         }
 
         // set_trusted_issuer(Option<String>). SATS-JSON encodes `Some(v)` as
@@ -884,7 +879,14 @@ public sealed class SpacetimeClient(
             ["some"] = options.SpacetimeOidcIssuer,
         }};
 
-        await PostAdminReducerAsync("set_trusted_issuer", args, ct);
+        try
+        {
+            await PostAdminReducerAsync("set_trusted_issuer", args, candidates, ct);
+        }
+        catch (InvalidOperationException) when (ServiceToken() is null)
+        {
+            return false; // not pinned yet, and no owner token to pin it with
+        }
         Volatile.Write(ref _trustedIssuerPinned, true);
         logger.LogInformation(
             "Pinned SpacetimeDB trusted issuer to {Issuer}.", options.SpacetimeOidcIssuer);
@@ -922,7 +924,7 @@ public sealed class SpacetimeClient(
             return false;
         }
 
-        if ((await ResolveAdminTokensAsync()).Count == 0)
+        if (ResolveAdminTokens().Count == 0)
         {
             return false;
         }
@@ -952,8 +954,8 @@ public sealed class SpacetimeClient(
         // migration runs, the module's admin User row still sits on the account's
         // pre-OIDC identity, so a freshly minted (derived-identity) token isn't
         // admin yet. The configured bootstrap token is the credential that still
-        // holds admin at this moment. Afterwards, admin ops switch to minted
-        // tokens automatically and this token is no longer needed.
+        // holds admin at this moment. Afterwards, admin ops use the control-plane
+        // token and this token is no longer needed.
         var serviceToken = ServiceToken() ?? throw new InvalidOperationException(
             "No module-owner token (SPACETIMEDB_SERVICE_TOKEN or SPACETIMEDB_SERVICE_TOKEN_FILE); "
             + "cannot run the identity migration.");

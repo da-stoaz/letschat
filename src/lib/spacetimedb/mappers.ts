@@ -29,6 +29,8 @@ import type {
   ServerInvitePolicy,
   Server,
   ServerMember,
+  SpaceAuditEntry,
+  SpaceRole,
   TypingState,
   User,
   VoiceParticipant,
@@ -254,6 +256,31 @@ export function mapBan(row: DbRow): Ban {
     bannedBy: toIdentityString(row.bannedBy),
     reason: rowString(row, 'reason') || null,
     bannedAt: toIsoString(row.bannedAt),
+  }
+}
+
+export function mapSpaceRole(row: DbRow): SpaceRole {
+  return {
+    id: toU64Number(row.id),
+    serverId: toU64Number(row.serverId),
+    name: rowString(row, 'name'),
+    color: rowNullableString(row, 'color'),
+    permissions: toU64Number(row.permissions),
+    position: Number(row.position),
+    legacyModerator: Boolean(row.legacyModerator),
+  }
+}
+
+export function mapSpaceAuditEntry(row: DbRow): SpaceAuditEntry {
+  return {
+    id: toU64Number(row.id),
+    serverId: toU64Number(row.serverId),
+    actorIdentity: toIdentityString(row.actorIdentity),
+    action: rowString(row, 'action'),
+    targetIdentity: row.targetIdentity == null ? null : toIdentityString(row.targetIdentity),
+    targetUsername: rowNullableString(row, 'targetUsername'),
+    detail: rowNullableString(row, 'detail'),
+    createdAt: toIsoString(row.createdAt),
   }
 }
 

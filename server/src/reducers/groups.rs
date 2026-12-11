@@ -11,6 +11,7 @@ use spacetimedb::{Identity, ReducerContext, Table};
 use crate::helpers::{
     assert_or_err, find_friend_row, has_block_either_direction, next_id, require_account,
 };
+use crate::limits::{rate_limit, Bucket};
 use crate::schema::*;
 use crate::storage_refs::{
     AttachmentScope, group_message_owner_key, remove_references, sync_message_references,
@@ -156,6 +157,7 @@ pub fn create_group(
     name: Option<String>,
 ) -> Result<(), String> {
     require_account(ctx)?;
+    rate_limit(ctx, Bucket::Contact)?;
     let name = normalize_group_name(name)?;
 
     let mut seen = HashSet::new();
@@ -188,6 +190,7 @@ pub fn create_group(
 #[spacetimedb::reducer]
 pub fn add_group_member(ctx: &ReducerContext, group_id: u64, identity: Identity) -> Result<(), String> {
     require_account(ctx)?;
+    rate_limit(ctx, Bucket::Contact)?;
     require_group_member(ctx, group_id)?;
     assert_or_err(!is_group_member(ctx, group_id, identity), "already a group member")?;
     require_addable(ctx, identity)?;
@@ -239,6 +242,7 @@ pub fn transfer_group_ownership(ctx: &ReducerContext, group_id: u64, identity: I
 #[spacetimedb::reducer]
 pub fn send_group_message(ctx: &ReducerContext, group_id: u64, content: String) -> Result<(), String> {
     require_account(ctx)?;
+    rate_limit(ctx, Bucket::Message)?;
     validate_content(&content)?;
     require_group_member(ctx, group_id)?;
 
@@ -262,6 +266,7 @@ pub fn send_group_message(ctx: &ReducerContext, group_id: u64, content: String) 
 #[spacetimedb::reducer]
 pub fn edit_group_message(ctx: &ReducerContext, message_id: u64, new_content: String) -> Result<(), String> {
     require_account(ctx)?;
+    rate_limit(ctx, Bucket::Message)?;
     validate_content(&new_content)?;
     let row = ctx
         .db

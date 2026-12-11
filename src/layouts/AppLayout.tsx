@@ -2,7 +2,6 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { Outlet, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { Track } from 'livekit-client'
 import { AWAY_AFTER_MS, type UserPresenceStatus } from '../hooks/useUserPresentation'
-import { useServerRole } from '../hooks/useServerRole'
 import { useChannelsStore } from '../stores/channelsStore'
 import { useConnectionStore } from '../stores/connectionStore'
 import { useDmStore } from '../stores/dmStore'
@@ -218,7 +217,6 @@ export function AppLayout() {
   const setActiveDmPartner = useUiStore((s) => s.setActiveDmPartner)
   const clearUnread = useUiStore((s) => s.clearUnread)
   const rightPanelOpen = useUiStore((s) => s.rightPanelOpen)
-  const role = useServerRole(activeServerId)
   const isMobile = useIsMobile()
   const activeDmIdentity = params.identity && params.identity !== 'friends' ? params.identity : null
   const isSettingsPage = location.pathname.startsWith('/app/settings')
@@ -592,7 +590,6 @@ export function AppLayout() {
       activeServerId={activeServerId}
       activeServer={activeServer}
       activeChannelId={activeChannelId}
-      role={role}
       channels={sidebarChannels}
       activeChannelsCount={sidebarChannels.length}
       unreadByChannel={unreadByChannel}
@@ -621,7 +618,7 @@ export function AppLayout() {
   )
   const spaceMenu = useMemo<SpaceMenu | null>(() => activeServerId === null ? null : {
     members: activeServerMembers,
-    selfRole: role,
+    serverId: activeServerId,
     onKick: (member) => setMemberAction({ kind: 'kick', member }),
     onBan: (member) => setMemberAction({ kind: 'ban', member }),
     onTimeout: (member) => setMemberAction({ kind: 'timeout', member }),
@@ -631,7 +628,7 @@ export function AppLayout() {
     },
     onSetRole: (member, newRole) => setMemberAction({ kind: 'setRole', member, newRole }),
     onTransferOwnership: (member) => setMemberAction({ kind: 'transferOwnership', member }),
-  }, [activeServerId, activeServerMembers, role])
+  }, [activeServerId, activeServerMembers])
   const memberPanel = (
     <MemberPanel showHeader={inlineMembers} members={activeServerMembers} selfIdentity={selfIdentity} />
   )

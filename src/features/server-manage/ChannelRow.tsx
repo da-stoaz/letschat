@@ -1,5 +1,6 @@
 import { ArrowDownIcon, ArrowUpIcon, HashIcon, MegaphoneIcon, Settings2Icon, Trash2Icon, Volume2Icon } from 'lucide-react'
-import type { Channel } from '../../types/domain'
+import type { Channel, SpaceRole } from '../../types/domain'
+import { useSpaceRolesStore } from '../../stores/spaceRolesStore'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { TableCell, TableRow } from '@/components/ui/table'
@@ -14,6 +15,19 @@ type ChannelRowProps = {
   onMoveChannel: (channelId: number, direction: -1 | 1) => void
   onDeleteChannel: (channel: Channel) => void
   onManageChannel: (channel: Channel) => void
+}
+
+const NO_ROLES: SpaceRole[] = []
+
+/** Who sees a channel: everyone, or the roles it is restricted to. */
+function AccessBadge({ channel }: { channel: Channel }) {
+  const supported = useSpaceRolesStore((s) => s.supported)
+  const roles = useSpaceRolesStore((s) => s.rolesByServer[channel.serverId] ?? NO_ROLES)
+  const allowed = useSpaceRolesStore((s) => s.channelAccess[channel.id])
+  if (!channel.moderatorOnly) return <Badge variant="outline">Everyone</Badge>
+  const names = roles.filter((role) => allowed?.includes(role.id)).map((role) => role.name)
+  const label = !supported ? 'Moderators only' : names.length > 0 ? names.join(', ') : 'Channel managers only'
+  return <Badge variant="secondary" className="max-w-48 truncate">{label}</Badge>
 }
 
 export function ChannelRow({
@@ -47,9 +61,7 @@ export function ChannelRow({
         </span>
       </TableCell>
       <TableCell>
-        <Badge variant={channel.moderatorOnly ? 'secondary' : 'outline'}>
-          {channel.moderatorOnly ? 'Moderators only' : 'Everyone'}
-        </Badge>
+        <AccessBadge channel={channel} />
       </TableCell>
       <TableCell className="text-right">
         {canManageServerChannels ? (

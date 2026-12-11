@@ -1,9 +1,7 @@
 using System.Net;
 using System.Text;
 using CoreApi.Configuration;
-using CoreApi.Data;
 using CoreApi.Services;
-using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace CoreApi.Tests.IntegrationTests;
@@ -28,28 +26,6 @@ namespace CoreApi.Tests.IntegrationTests;
 /// </summary>
 public sealed class TrustedIssuerTests
 {
-    /// <summary>
-    /// Gives the instance an <c>Admin</c> account, which is what
-    /// <c>ResolveAdminTokensAsync</c> mints the reducer credential from. A
-    /// brand-new instance has none — that is the state the startup pin runs in,
-    /// and why the pin is retried on every admin sign-in.
-    /// </summary>
-    private static async Task SeedAdminAsync(LetsChatWebApplicationFactory factory)
-    {
-        using var scope = factory.Services.CreateScope();
-        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
-        var admin = new ApplicationUser
-        {
-            UserName = "issuer_admin",
-            Email = "issuer_admin@test.local",
-            DisplayName = "Issuer Admin",
-            Status = AccountStatus.Active,
-            EmailConfirmed = true,
-        };
-        Assert.True((await users.CreateAsync(admin, "supersecret-test-1")).Succeeded);
-        Assert.True((await users.AddToRoleAsync(admin, DbInitializer.AdminRole)).Succeeded);
-    }
-
     [Fact]
     public async Task Pins_The_Configured_Issuer_As_A_Sats_Option()
     {
@@ -57,14 +33,12 @@ public sealed class TrustedIssuerTests
         using var factory = new LetsChatWebApplicationFactory { SpacetimeTransport = spacetime };
         // Force the host to build so DI (and the startup pin) is live.
         _ = factory.CreateClient();
-        await SeedAdminAsync(factory);
 
         var client = factory.Services.GetRequiredService<SpacetimeClient>();
         var options = factory.Services.GetRequiredService<ServiceOptions>();
 
         Assert.True(await client.PinTrustedIssuerAsync());
 
-        Assert.Contains("/call/set_trusted_issuer", spacetime.LastPath);
         // set_trusted_issuer(Option<String>) — SATS-JSON wraps `Some(v)` as
         // `{"some": v}`. A bare string, or `{"none": []}`, would either be
         // rejected by the module or quietly clear the pin.
@@ -77,7 +51,6 @@ public sealed class TrustedIssuerTests
         using var spacetime = new ReducerStub();
         using var factory = new LetsChatWebApplicationFactory { SpacetimeTransport = spacetime };
         _ = factory.CreateClient();
-        await SeedAdminAsync(factory);
 
         var client = factory.Services.GetRequiredService<SpacetimeClient>();
 
@@ -95,22 +68,22 @@ public sealed class TrustedIssuerTests
     [Fact]
     public async Task Reports_Not_Pinned_When_The_Module_Refuses_Rather_Than_Claiming_Success()
     {
-        // A module that rejects the call (e.g. the caller is not an instance
-        // admin yet, which is the state of every brand-new instance) must leave
-        // the client unpinned so the next admin sign-in retries. Silently
-        // recording success here would strand the instance with the check off.
+        // A module that rejects the call (no owner token configured, and the
+        // control plane does not exist before the first pin) must leave the
+        // client unpinned so the next attempt retries. Silently recording
+        // success here would strand the instance with the check off.
         using var spacetime = new ReducerStub { Status = HttpStatusCode.Unauthorized };
         using var factory = new LetsChatWebApplicationFactory { SpacetimeTransport = spacetime };
         _ = factory.CreateClient();
-        await SeedAdminAsync(factory);
 
         var client = factory.Services.GetRequiredService<SpacetimeClient>();
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => client.PinTrustedIssuerAsync());
+        Assert.False(await client.PinTrustedIssuerAsync());
+        Assert.False(client.IsConfigured);
 
         spacetime.Status = HttpStatusCode.OK;
         Assert.True(await client.PinTrustedIssuerAsync());
-        Assert.Contains("/call/set_trusted_issuer", spacetime.LastPath);
+        Assert.NotNull(spacetime.LastBody); // only a set_trusted_issuer call records one
     }
 
     /// <summary>Stands in for SpacetimeDB's reducer <c>/call</c> endpoint.</summary>
@@ -126,7 +99,8 @@ public sealed class TrustedIssuerTests
         {
             Calls++;
             LastPath = request.RequestUri?.AbsolutePath ?? string.Empty;
-            if (request.Content is not null)
+            // The background bootstrapper calls other reducers too; keep the pin's.
+            if (request.Content is not null && LastPath.EndsWith("/set_trusted_issuer", StringComparison.Ordinal))
             {
                 LastBody = await request.Content.ReadAsStringAsync(cancellationToken);
             }

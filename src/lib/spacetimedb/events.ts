@@ -26,6 +26,8 @@ import {
   syncServers,
   syncMembers,
   syncJoinRequests,
+  syncAuditLog,
+  syncSpaceRoles,
   syncChannels,
   syncMessages,
   syncPins,
@@ -425,6 +427,17 @@ export function watchLiveTables(conn: DbConnection, isLive: () => boolean): void
   })
   conn.db.my_group_messages.onUpdate(groupMessages)
   conn.db.my_group_messages.onDelete(groupMessages)
+
+  const auditLog = stale('auditLog', () => syncAuditLog(conn))
+  conn.db.my_space_audit_log.onInsert(auditLog)
+  conn.db.my_space_audit_log.onDelete(auditLog)
+
+  const spaceRoles = stale('spaceRoles', () => syncSpaceRoles(conn))
+  for (const table of [conn.db.my_space_roles, conn.db.my_space_member_roles, conn.db.my_channel_role_access]) {
+    table.onInsert(spaceRoles)
+    table.onDelete(spaceRoles)
+  }
+  conn.db.my_space_roles.onUpdate(spaceRoles)
 
   const groupVoice = stale('groupVoice', () => syncGroupVoice(conn))
   conn.db.my_group_voice_participants.onInsert(groupVoice)

@@ -23,7 +23,6 @@ public sealed class SpacetimeClientPolicyTests
             new StubFactory(new StubHandler(status, body)),
             options,
             new SpacetimeTokenService(options),
-            TestScopes.Empty,
             NullLogger<SpacetimeClient>.Instance);
     }
 

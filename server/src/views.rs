@@ -3,17 +3,21 @@ use std::ops::Bound;
 
 use spacetimedb::{Identity, SpacetimeType, Timestamp, ViewContext};
 
-use crate::helpers::can_read_channel;
+use crate::helpers::is_control_plane;
+use crate::permissions::{
+    channel_visible, view_channel_allowed_roles, view_standing, BAN_MEMBERS, MANAGE_INVITES,
+    MANAGE_JOIN_REQUESTS, VIEW_AUDIT_LOG,
+};
 use crate::schema::{
     Ban, Block, Channel, DirectMessage, DmServerInvite, DmVoiceParticipant, Friend, FriendStatus,
-    GroupConversation, GroupMember, GroupMessage, GroupVoiceParticipant, Invite, JoinRequest, Message, PinnedMessage, PresenceState, ReadState, Role, Server,
-    ServerMember, StorageDeletionClaim, TypingState, User, VoiceParticipant, archive_service__view,
+    GroupConversation, GroupMember, GroupMessage, GroupVoiceParticipant, Invite, JoinRequest, Message, PinnedMessage, PresenceState, ReadState, Server,
+    ServerMember, SpaceAuditEntry, SpaceRole, SpaceMemberRole, ChannelRoleAccess, StorageDeletionClaim, TypingState, User, VoiceParticipant, archive_service__view,
     ban__view, block__view, channel__view, direct_message__view, dm_server_invite__view,
     dm_voice_participant__view, friend__view, group_conversation__view, group_member__view,
     group_message__view, group_voice_participant__view, invite__view, join_request__view, message__view,
     pinned_message__view, presence_state__view, read_state__view, server__view,
-    server_member__view, storage_cleanup_batch__view, storage_deletion_claim__view,
-    storage_reference_state__view, typing_state__view, user__view, voice_participant__view,
+    server_member__view, space_audit_entry__view, space_role__view, space_member_role__view, channel_role_access__view, storage_cleanup_batch__view, storage_deletion_claim__view,
+    storage_reference_state__view, system_settings__view, typing_state__view, user__view, voice_participant__view,
 };
 
 /// How many of the newest messages per channel — and per DM conversation — the
@@ -54,15 +58,15 @@ fn my_server_ids(ctx: &ViewContext) -> HashSet<u64> {
         .collect()
 }
 
-/// Server ids the caller moderates (Owner or Moderator). Shared by the views
-/// that expose moderation surfaces (join requests, ban list, visible users).
-fn moderated_server_ids(ctx: &ViewContext) -> HashSet<u64> {
-    ctx.db
-        .server_member()
-        .user_identity()
-        .filter(ctx.sender())
-        .filter(|member| member.role == Role::Owner || member.role == Role::Moderator)
-        .map(|member| member.server_id)
+/// Server ids where the caller holds `permission` (the owner holds all).
+/// Shared by the views that expose moderation surfaces (invites, join
+/// requests, bans, the audit log, visible users).
+fn server_ids_with(ctx: &ViewContext, permission: u64) -> HashSet<u64> {
+    my_server_ids(ctx)
+        .into_iter()
+        .filter(|server_id| {
+            view_standing(ctx, *server_id, ctx.sender()).is_some_and(|standing| standing.has(permission))
+        })
         .collect()
 }
 
@@ -381,7 +385,7 @@ pub fn my_direct_messages(ctx: &ViewContext) -> Vec<DirectMessage> {
 #[spacetimedb::view(accessor = my_invites, public)]
 pub fn my_invites(ctx: &ViewContext) -> Vec<Invite> {
     let me = ctx.sender();
-    let moderated = moderated_server_ids(ctx);
+    let moderated = server_ids_with(ctx, MANAGE_INVITES);
     let mut rows = Vec::<Invite>::new();
     for server_id in &my_server_ids(ctx) {
         rows.extend(
@@ -399,7 +403,7 @@ pub fn my_invites(ctx: &ViewContext) -> Vec<Invite> {
 #[spacetimedb::view(accessor = my_join_requests, public)]
 pub fn my_join_requests(ctx: &ViewContext) -> Vec<JoinRequest> {
     let me = ctx.sender();
-    let moderated = moderated_server_ids(ctx);
+    let moderated = server_ids_with(ctx, MANAGE_JOIN_REQUESTS);
 
     // The caller's own requests.
     let mut rows: Vec<JoinRequest> = ctx.db.join_request().user_identity().filter(me).collect();
@@ -424,19 +428,18 @@ pub fn my_dm_server_invites(ctx: &ViewContext) -> Vec<DmServerInvite> {
     rows
 }
 
-/// Channels for joined spaces, with moderator-only metadata restricted to the
-/// space's owner and moderators. Section names are carried by these rows too.
+/// Channels for joined spaces; restricted channels only for members their
+/// roles let in (see `permissions::channel_visible`). Section names are carried by these rows too.
 #[spacetimedb::view(accessor = my_channels, public)]
 pub fn my_channels(ctx: &ViewContext) -> Vec<Channel> {
     let mut rows = Vec::<Channel>::new();
-    for member in ctx.db.server_member().user_identity().filter(ctx.sender()) {
-        rows.extend(
-            ctx.db
-                .channel()
-                .server_id()
-                .filter(member.server_id)
-                .filter(|channel| can_read_channel(channel, &member.role)),
-        );
+    for server_id in my_server_ids(ctx) {
+        let Some(standing) = view_standing(ctx, server_id, ctx.sender()) else {
+            continue;
+        };
+        rows.extend(ctx.db.channel().server_id().filter(server_id).filter(|channel| {
+            channel_visible(&standing, channel, &view_channel_allowed_roles(ctx, channel.id))
+        }));
     }
     rows
 }
@@ -481,10 +484,12 @@ pub fn my_visible_users(ctx: &ViewContext) -> Vec<User> {
 
     // People tied to spaces the caller moderates: join-requesters (not members
     // yet) and banned users (no longer members) — so both lists render names.
-    for server_id in &moderated_server_ids(ctx) {
+    for server_id in &server_ids_with(ctx, MANAGE_JOIN_REQUESTS) {
         for request in ctx.db.join_request().server_id().filter(*server_id) {
             allowed.insert(request.user_identity);
         }
+    }
+    for server_id in &server_ids_with(ctx, BAN_MEMBERS) {
         for ban in ctx.db.ban().server_id().filter(*server_id) {
             allowed.insert(ban.user_identity);
         }
@@ -510,15 +515,53 @@ pub fn my_visible_users(ctx: &ViewContext) -> Vec<User> {
     rows
 }
 
-/// Bans for spaces the caller moderates (Owner/Moderator) — powers the ban-list
+/// Bans for spaces where the caller can ban — powers the ban-list
 /// moderation modal. Non-moderators get an empty set.
 #[spacetimedb::view(accessor = my_bans, public)]
 pub fn my_bans(ctx: &ViewContext) -> Vec<Ban> {
     let mut rows = Vec::<Ban>::new();
-    for server_id in &moderated_server_ids(ctx) {
+    for server_id in &server_ids_with(ctx, BAN_MEMBERS) {
         rows.extend(ctx.db.ban().server_id().filter(*server_id));
     }
     rows
+}
+
+/// The audit log of every space where the caller may view it, newest last. Members get an empty set.
+#[spacetimedb::view(accessor = my_space_audit_log, public)]
+pub fn my_space_audit_log(ctx: &ViewContext) -> Vec<SpaceAuditEntry> {
+    let mut rows = Vec::<SpaceAuditEntry>::new();
+    for server_id in &server_ids_with(ctx, VIEW_AUDIT_LOG) {
+        rows.extend(ctx.db.space_audit_entry().server_id().filter(*server_id));
+    }
+    rows
+}
+
+/// Roles of every space the caller belongs to.
+#[spacetimedb::view(accessor = my_space_roles, public)]
+pub fn my_space_roles(ctx: &ViewContext) -> Vec<SpaceRole> {
+    my_server_ids(ctx)
+        .into_iter()
+        .flat_map(|server_id| ctx.db.space_role().server_id().filter(server_id))
+        .collect()
+}
+
+/// Who holds which role, in every space the caller belongs to.
+#[spacetimedb::view(accessor = my_space_member_roles, public)]
+pub fn my_space_member_roles(ctx: &ViewContext) -> Vec<SpaceMemberRole> {
+    my_server_ids(ctx)
+        .into_iter()
+        .flat_map(|server_id| ctx.db.space_member_role().server_id().filter(server_id))
+        .collect()
+}
+
+/// Which roles open which restricted channel, for channels the caller sees.
+#[spacetimedb::view(accessor = my_channel_role_access, public)]
+pub fn my_channel_role_access(ctx: &ViewContext) -> Vec<ChannelRoleAccess> {
+    my_channels(ctx)
+        .into_iter()
+        .filter(|channel| channel.moderator_only)
+        .flat_map(|channel| ctx.db.channel_role_access().channel_id().filter(channel.id))
+        .collect()
 }
 
 // ─── Group DMs ───────────────────────────────────────────────────────────────
@@ -624,13 +667,14 @@ fn all<T>() -> (Bound<T>, Bound<T>) {
 /// empty result.
 #[spacetimedb::view(accessor = storage_deletion_claims_for_cleanup, public)]
 pub fn storage_deletion_claims_for_cleanup(ctx: &ViewContext) -> Vec<StorageDeletionClaim> {
-    let is_admin = ctx
-        .db
-        .user()
-        .identity()
-        .find(ctx.sender())
-        .map(|user| user.is_admin)
-        .unwrap_or(false);
+    let issuer = ctx.db.system_settings().id().find(1u8).and_then(|s| s.trusted_issuer);
+    let is_admin = is_control_plane(issuer.as_deref(), ctx.sender())
+        || ctx
+            .db
+            .user()
+            .identity()
+            .find(ctx.sender())
+            .is_some_and(|user| user.is_admin && !user.suspended);
     let references_ready = ctx
         .db
         .storage_reference_state()
@@ -797,4 +841,28 @@ pub fn archive_group_messages(ctx: &ViewContext) -> Vec<GroupMessage> {
         return Vec::new();
     }
     ctx.db.group_message().group_id().filter(all::<u64>()).collect()
+}
+
+#[spacetimedb::view(accessor = archive_space_roles, public)]
+pub fn archive_space_roles(ctx: &ViewContext) -> Vec<SpaceRole> {
+    if !is_archive_service(ctx) {
+        return Vec::new();
+    }
+    ctx.db.space_role().server_id().filter(all::<u64>()).collect()
+}
+
+#[spacetimedb::view(accessor = archive_space_member_roles, public)]
+pub fn archive_space_member_roles(ctx: &ViewContext) -> Vec<SpaceMemberRole> {
+    if !is_archive_service(ctx) {
+        return Vec::new();
+    }
+    ctx.db.space_member_role().server_id().filter(all::<u64>()).collect()
+}
+
+#[spacetimedb::view(accessor = archive_channel_role_access, public)]
+pub fn archive_channel_role_access(ctx: &ViewContext) -> Vec<ChannelRoleAccess> {
+    if !is_archive_service(ctx) {
+        return Vec::new();
+    }
+    ctx.db.channel_role_access().server_id().filter(all::<u64>()).collect()
 }

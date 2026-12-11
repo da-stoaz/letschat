@@ -227,3 +227,34 @@ public sealed class ReplicationState
     [Column("row_count")] public long RowCount { get; set; }
     [Column("updated_at")] public DateTimeOffset UpdatedAt { get; set; }
 }
+
+[Table("archive_space_role")]
+public sealed class ArchiveSpaceRole
+{
+    [Key, Column("id")] public long Id { get; set; }
+    [Column("server_id")] public long ServerId { get; set; }
+    [Column("name")] public string Name { get; set; } = "";
+    [Column("color")] public string? Color { get; set; }
+    [Column("permissions")] public long Permissions { get; set; }
+    [Column("position")] public long Position { get; set; }
+    [Column("legacy_moderator")] public bool LegacyModerator { get; set; }
+    [Column("created_at")] public long CreatedAt { get; set; }
+}
+
+[Table("archive_space_member_role")]
+public sealed class ArchiveSpaceMemberRole
+{
+    [Key, Column("assignment_key")] public string AssignmentKey { get; set; } = "";
+    [Column("role_id")] public long RoleId { get; set; }
+    [Column("server_id")] public long ServerId { get; set; }
+    [Column("user_identity")] public string UserIdentity { get; set; } = "";
+}
+
+[Table("archive_channel_role_access")]
+public sealed class ArchiveChannelRoleAccess
+{
+    [Key, Column("access_key")] public string AccessKey { get; set; } = "";
+    [Column("channel_id")] public long ChannelId { get; set; }
+    [Column("role_id")] public long RoleId { get; set; }
+    [Column("server_id")] public long ServerId { get; set; }
+}

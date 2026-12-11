@@ -1,6 +1,6 @@
 use spacetimedb::{Identity, ReducerContext, Table};
 
-use crate::helpers::{assert_or_err, require_account, require_system_admin};
+use crate::helpers::{assert_or_err, log_admin_action, require_system_admin};
 use crate::schema::*;
 use crate::storage_refs::fence_fresh_database;
 
@@ -121,13 +121,15 @@ pub(crate) fn require_trusted_issuer(ctx: &ReducerContext) -> Result<(), String>
 /// from the issuer that actually signs the tokens. Idempotent.
 #[spacetimedb::reducer]
 pub fn set_trusted_issuer(ctx: &ReducerContext, issuer: Option<String>) -> Result<(), String> {
-    require_account(ctx)?;
-    require_system_admin(ctx, ctx.sender())?;
+    require_system_admin(ctx)?;
 
     let issuer = issuer
         .map(|value| value.trim().to_string())
         .filter(|value| !value.is_empty());
     let mut row = current_settings(ctx);
+    if row.trusted_issuer != issuer {
+        log_admin_action(ctx, "set_trusted_issuer", &format!("issuer={:?}", issuer.as_deref().unwrap_or("<none>")));
+    }
     row.trusted_issuer = issuer;
     save_settings(ctx, row);
     Ok(())
@@ -139,10 +141,14 @@ pub fn set_space_create_policy(
     ctx: &ReducerContext,
     policy: SpaceCreatePolicy,
 ) -> Result<(), String> {
-    require_account(ctx)?;
-    require_system_admin(ctx, ctx.sender())?;
+    require_system_admin(ctx)?;
 
     let mut row = current_settings(ctx);
+    let policy_name = match policy {
+        SpaceCreatePolicy::Anyone => "anyone",
+        SpaceCreatePolicy::AdminsOnly => "admins_only",
+    };
+    log_admin_action(ctx, "set_space_create_policy", &format!("policy={policy_name}"));
     row.space_create_policy = policy;
     save_settings(ctx, row);
     Ok(())
@@ -170,8 +176,7 @@ pub fn admin_set_account_access(
     suspended: bool,
     min_token_generation: u64,
 ) -> Result<(), String> {
-    require_account(ctx)?;
-    require_system_admin(ctx, ctx.sender())?;
+    require_system_admin(ctx)?;
 
     let Some(mut user) = ctx.db.user().identity().find(target) else {
         return Ok(());
@@ -180,6 +185,13 @@ pub fn admin_set_account_access(
     // reconciliation snapshot must not undo a newer suspension or re-enable.
     if min_token_generation < user.min_token_generation {
         return Ok(());
+    }
+    // The reconciler replays every account every few seconds: log changes only.
+    if user.suspended != suspended || user.min_token_generation != min_token_generation {
+        log_admin_action(ctx, "set_account_access", &format!(
+            "target={} suspended={suspended} min_token_generation={min_token_generation}",
+            target.to_hex()
+        ));
     }
     user.suspended = suspended;
     user.min_token_generation = min_token_generation;
@@ -195,8 +207,7 @@ pub fn set_user_admin(
     target: Identity,
     is_admin: bool,
 ) -> Result<(), String> {
-    require_account(ctx)?;
-    require_system_admin(ctx, ctx.sender())?;
+    require_system_admin(ctx)?;
 
     // Last-admin guard — never let the system end up with zero admins, which
     // would lock everyone out of the policy/admin reducers.
@@ -212,6 +223,7 @@ pub fn set_user_admin(
         // Core-api learns that an account is an administrator before the client
         // creates its module User row. Preserve that explicit, admin-authorized
         // decision and let register_user consume it atomically on first connect.
+        log_admin_action(ctx, "set_user_admin", &format!("target={} is_admin={is_admin} pending=true", target.to_hex()));
         if is_admin {
             if ctx
                 .db
@@ -231,6 +243,7 @@ pub fn set_user_admin(
     };
 
     if user.is_admin != is_admin {
+        log_admin_action(ctx, "set_user_admin", &format!("target={} is_admin={is_admin}", target.to_hex()));
         user.is_admin = is_admin;
         ctx.db.user().identity().update(user);
     }

@@ -6,13 +6,16 @@ import { BanIcon, BellIcon, BellOffIcon, CheckIcon, ClockIcon, CrownIcon, Hammer
 import { ContextMenu as ContextMenuPrimitive } from '@base-ui/react/context-menu'
 import { ContextMenu, ContextMenuContent } from '@/components/ui/context-menu'
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup,
+  DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup,
   DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { PresenceDot } from '@/components/user/PresenceDot'
 import { ConfirmActionDialog } from '@/components/ConfirmActionDialog'
+import { useSpaceStanding } from '../../hooks/useSpaceStanding'
 import { useUserPresentation } from '../../hooks/useUserPresentation'
+import { BAN_MEMBERS, hasPermission, KICK_MEMBERS, MANAGE_ROLES, outranks, TIMEOUT_MEMBERS, type Standing } from '../../lib/permissions'
+import { useSpaceRolesStore } from '../../stores/spaceRolesStore'
 import { userInitials } from '../../layouts/app-layout/helpers'
 import { useLiveKitRoom } from '../../lib/livekit'
 import { reducers } from '../../lib/spacetimedb'
@@ -65,19 +68,51 @@ function run(action: Promise<unknown>, fallback: string) {
   action.catch(error => toast.error(error instanceof Error ? error.message : fallback))
 }
 
-/** Moderator actions on `member`, for whoever the open space lets act on them. */
-function ModerationItems({ member, space }: { member: ServerMemberWithUser; space: SpaceMenu }) {
+/** Roles `actor` may give or take: those below their own highest role. */
+function RoleItems({ member, actor, target }: { member: ServerMemberWithUser; actor: Standing; target: Standing }) {
+  const roles = useSpaceRolesStore(s => s.rolesByServer[member.serverId])
+  const assignable = (roles ?? []).filter(role => role.position < actor.top)
+  if (assignable.length === 0) return <DropdownMenuItem disabled>No roles you can assign</DropdownMenuItem>
+  return assignable.map(role => (
+    <DropdownMenuCheckboxItem key={role.id} closeOnClick={false} checked={target.roleIds.includes(role.id)}
+      onCheckedChange={held => run(reducers.setMemberSpaceRole(member.userIdentity, role.id, held), 'Could not change the role.')}>
+      <span className="size-2.5 shrink-0 rounded-full bg-muted-foreground" style={role.color ? { background: role.color } : undefined} />
+      {role.name}
+    </DropdownMenuCheckboxItem>
+  ))
+}
+
+/** Moderator actions on `member`, limited to what `actor` may do to them. */
+function ModerationItems({ member, space, actor, target }: {
+  member: ServerMemberWithUser; space: SpaceMenu; actor: Standing; target: Standing
+}) {
+  const rolesSupported = useSpaceRolesStore(s => s.supported)
   return (
     <DropdownMenuGroup>
       <DropdownMenuLabel>Moderation</DropdownMenuLabel>
-      {isTimedOut(member) ? (
+      {!hasPermission(actor, TIMEOUT_MEMBERS) ? null : isTimedOut(member) ? (
         <DropdownMenuItem onClick={() => space.onRemoveTimeout(member)}><TimerOffIcon />Remove timeout</DropdownMenuItem>
       ) : (
         <DropdownMenuItem onClick={() => space.onTimeout(member)}><ClockIcon />Timeout</DropdownMenuItem>
       )}
-      <DropdownMenuItem variant="destructive" onClick={() => space.onKick(member)}><UserMinusIcon />Kick</DropdownMenuItem>
-      <DropdownMenuItem variant="destructive" onClick={() => space.onBan(member)}><HammerIcon />Ban</DropdownMenuItem>
-      {space.selfRole === 'Owner' ? (
+      {hasPermission(actor, KICK_MEMBERS) ? (
+        <DropdownMenuItem variant="destructive" onClick={() => space.onKick(member)}><UserMinusIcon />Kick</DropdownMenuItem>
+      ) : null}
+      {hasPermission(actor, BAN_MEMBERS) ? (
+        <DropdownMenuItem variant="destructive" onClick={() => space.onBan(member)}><HammerIcon />Ban</DropdownMenuItem>
+      ) : null}
+      {rolesSupported && hasPermission(actor, MANAGE_ROLES) ? (
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger><ShieldCheckIcon />Roles</DropdownMenuSubTrigger>
+          <DropdownMenuSubContent className="w-52">
+            <RoleItems member={member} actor={actor} target={target} />
+            {actor.isOwner ? <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={() => space.onTransferOwnership(member)}><CrownIcon />Transfer ownership</DropdownMenuItem>
+            </> : null}
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+      ) : !rolesSupported && actor.isOwner ? (
         <DropdownMenuSub>
           <DropdownMenuSubTrigger><ShieldCheckIcon />Role</DropdownMenuSubTrigger>
           <DropdownMenuSubContent className="w-48">
@@ -132,9 +167,14 @@ function UserMenuBody({ identity, onBlock }: { identity: string; onBlock: () => 
   const space = use(SpaceMenuContext)
   const extras = use(UserMenuExtrasContext)?.(identity) ?? null
   const member = space?.members.find(m => key(m.userIdentity) === key(identity))
-  // UX only: the reducers enforce the same rule (owners act on anyone, moderators on members).
-  const canModerate = space !== null && member !== undefined && !isSelf && member.role !== 'Owner'
-    && (space.selfRole === 'Owner' || (space.selfRole === 'Moderator' && member.role === 'Member'))
+  const actor = useSpaceStanding(space?.serverId ?? null)
+  const target = useSpaceStanding(member ? member.serverId : null, identity)
+  const roleNames = useSpaceRolesStore(s => member ? (s.rolesByServer[member.serverId] ?? [])
+    .filter(role => target?.roleIds.includes(role.id)).map(role => role.name).join(', ') : '')
+  // UX only: the reducers enforce the same rule (act only on members below your highest role).
+  const canModerate = !isSelf && actor !== null && target !== null && outranks(actor, target)
+    && [KICK_MEMBERS, BAN_MEMBERS, TIMEOUT_MEMBERS, MANAGE_ROLES].some(bit => hasPermission(actor, bit))
+  const roleLabel = target?.isOwner ? 'Owner' : roleNames || (target?.legacyModerator ? 'Moderator' : 'Member')
 
   const joined = member ? new Date(member.joinedAt).toLocaleDateString(undefined, { dateStyle: 'medium' }) : null
 
@@ -148,13 +188,13 @@ function UserMenuBody({ identity, onBlock }: { identity: string; onBlock: () => 
       <div className="min-w-0">
         <p className="truncate text-sm font-semibold">{user.displayName}</p>
         <p className="truncate text-xs text-muted-foreground">@{user.username} · {STATUS_LABEL[user.status]}</p>
-        {member ? <p className="truncate text-xs text-muted-foreground">{member.role} · Joined {joined}</p> : null}
+        {member ? <p className="truncate text-xs text-muted-foreground">{roleLabel} · Joined {joined}</p> : null}
       </div>
     </div>
     {blocked ? null : <PrimaryActions identity={identity} isSelf={isSelf} />}
     {isSelf ? null : <>
       {inCall ? <><DropdownMenuSeparator /><VolumeControls identity={identity} /></> : null}
-      {canModerate && member && space ? <><DropdownMenuSeparator /><ModerationItems member={member} space={space} /></> : null}
+      {canModerate && member && space && actor && target ? <><DropdownMenuSeparator /><ModerationItems member={member} space={space} actor={actor} target={target} /></> : null}
       {extras ? <><DropdownMenuSeparator />{extras}</> : null}
       <DropdownMenuSeparator />
       {/* Silences every notification from them: channel messages, DMs and call rings. */}

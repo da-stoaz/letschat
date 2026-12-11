@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { Identity, Timestamp } from 'spacetimedb'
 import { DbConnection } from '../../src/generated'
-import { BASE, DB, createChannel, createServer, makeAdmin, makeFriends, makeUser, none, ownerSql, some, timestamp, type TestUser } from './harness'
+import { BASE, DB, createChannel, createServer, makeAdmin, makeFriends, makeOpenJoinable, makeUser, none, ownerSql, some, timestamp, type TestUser } from './harness'
 
 // `my_channel_messages` / `my_direct_messages` used to return every message of
 // every channel of every space the caller belonged to, with no bound at all
@@ -58,10 +58,20 @@ beforeAll(async () => {
   const serverId = await createServer(owner)
   channelId = await createChannel(owner, serverId)
 
+  // The module allows one account a burst of 20 messages (server/src/limits.rs),
+  // so the history is written by a rotation of members, 20 each at most.
+  await makeOpenJoinable(owner, serverId)
+  const posters: TestUser[] = []
+  for (let i = 0; i < Math.ceil(TOTAL / 20); i += 1) {
+    const poster = await makeUser('hist_poster')
+    await poster.call('join_discoverable_server', [serverId])
+    posters.push(poster)
+  }
+
   // Sequential on purpose: the assertions below depend on send order, which is
   // what `sent_at` records.
   for (let i = 1; i <= TOTAL; i += 1) {
-    await owner.call('send_message', [channelId, `msg-${i}`])
+    await posters[i % posters.length].call('send_message', [channelId, `msg-${i}`])
   }
 
   ownerConn = await connect(owner.token)

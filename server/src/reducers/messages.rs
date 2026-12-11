@@ -1,8 +1,10 @@
 use spacetimedb::{ReducerContext, Table};
 
 use crate::helpers::{
-    assert_or_err, find_channel, next_id, require_account, require_can_post, require_mod_or_owner,
+    assert_or_err, audit, find_channel, next_id, require_account, require_can_post,
 };
+use crate::permissions::{require_permission, MANAGE_MESSAGES};
+use crate::limits::{rate_limit, Bucket};
 use crate::schema::*;
 use crate::storage_refs::{
     AttachmentScope, message_owner_key, remove_references, sync_message_references,
@@ -11,6 +13,7 @@ use crate::storage_refs::{
 #[spacetimedb::reducer]
 pub fn send_message(ctx: &ReducerContext, channel_id: u64, content: String) -> Result<(), String> {
     require_account(ctx)?;
+    rate_limit(ctx, Bucket::Message)?;
     let channel_row = find_channel(ctx, channel_id)?;
     require_can_post(ctx, &channel_row)?;
 
@@ -46,6 +49,7 @@ pub fn edit_message(
     new_content: String,
 ) -> Result<(), String> {
     require_account(ctx)?;
+    rate_limit(ctx, Bucket::Message)?;
     assert_or_err(
         (1..=4000).contains(&new_content.len()),
         "message must be 1-4000 chars",
@@ -93,7 +97,9 @@ pub fn delete_message(ctx: &ReducerContext, message_id: u64) -> Result<(), Strin
 
     if message_row.sender_identity != ctx.sender() {
         let channel_row = find_channel(ctx, message_row.channel_id)?;
-        require_mod_or_owner(ctx, channel_row.server_id, ctx.sender())?;
+        require_permission(ctx, channel_row.server_id, MANAGE_MESSAGES)?;
+        // A moderator removing someone else's message; own deletions are not logged.
+        audit(ctx, channel_row.server_id, "message.delete", Some(message_row.sender_identity), Some(channel_row.name));
     }
 
     message_row.deleted = true;

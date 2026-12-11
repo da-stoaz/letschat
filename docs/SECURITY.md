@@ -60,6 +60,15 @@ is one more reason the CSP above matters.
   share one CGNAT or VPN address. Confirmation and reset mails are also capped
   at three per account per hour, at least 60 seconds apart. Only the adjacent
   private/loopback proxy is trusted for forwarded headers.
+- Signed-in accounts are rate-limited inside the SpacetimeDB module
+  (`server/src/limits.rs`), since clients call reducers directly and the
+  per-IP limits above never see that traffic. Each account has three buckets:
+  sending and editing messages (burst 20, then one per second), reaching other
+  people (friend requests, DM space invites, join requests, joining spaces,
+  groups; burst 20, then one per 15 s), and creating spaces, channels, invite
+  links and roles (burst 30, then one per 10 s). A refused call rolls back, so
+  it stores nothing and does not extend the wait. Presence and typing updates
+  are not limited: they overwrite a row per user and the client throttles them.
 - Application access tokens live for one hour and refresh tokens for seven
   days. A per-account token generation immediately invalidates older HTTP
   sessions after a credential change.
@@ -94,6 +103,15 @@ Reducers own membership, role, ownership, friendship, block, and message-scope
 checks. Tables exposed to subscriptions must be filtered views unless every row
 is intentionally public. Changes to reducer signatures require regenerated
 client bindings; changes to a UI permission do not replace a reducer check.
+
+Inside a space, `server/src/permissions.rs` decides what a member may do: the
+owner may do everything, everyone else the union of their roles' permission
+bits. Acting on a person (kick, ban, timeout, roles) or a role additionally
+requires a higher top role than the target's, so equal roles cannot act on each
+other, and a role can only be given permissions its editor holds. A restricted
+channel (`moderator_only`) is visible, readable and postable only for the roles
+listed in `channel_role_access` and for members with Manage channels; every
+channel view, reducer and voice join goes through `channel_visible`.
 
 Group DMs are gated on current membership in the module: every group view,
 reducer, history procedure and typing/read scope checks `group_member` for the
@@ -207,6 +225,12 @@ Use `ADMIN_BOOTSTRAP_USERNAME` and a generated
 `ADMIN_BOOTSTRAP_PASSWORD` for the human administrator. The module owner receives
 the only initial chat-domain admin row during publish; public registrations are
 never implicitly promoted. Remove the account-bootstrap values after first use.
+
+core-api's own admin calls use the control-plane identity
+`Identity::from_claims(pinned issuer, "letschat:control-plane")`. Only core-api
+can mint that token (it holds the OIDC signing key; account subjects are GUIDs),
+and the identity exists only while that issuer is pinned. Changing the pinned
+issuer still requires the module owner.
 
 ## Deployment invariants
 

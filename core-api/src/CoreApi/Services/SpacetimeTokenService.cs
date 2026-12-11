@@ -40,6 +40,15 @@ public sealed class SpacetimeTokenService
     private readonly SigningCredentials _credentials;
     private readonly JsonWebTokenHandler _handler = new();
 
+    /// <summary>
+    /// The subject of core-api's own service token. The module treats the
+    /// identity <c>(pinned issuer, this subject)</c> as an instance admin, so
+    /// core-api's admin calls need no user account. Must match
+    /// <c>CONTROL_PLANE_SUBJECT</c> in <c>server/src/helpers.rs</c>; account
+    /// subjects are GUIDs and can never collide with it.
+    /// </summary>
+    public const string ControlPlaneSubject = "letschat:control-plane";
+
     public string Issuer { get; }
     public string Audience { get; }
 
@@ -155,7 +164,7 @@ public sealed class SpacetimeTokenService
     /// chat session. Callers that only read (never act as the account) may
     /// leave it at 0.
     /// </summary>
-    public string Mint(string subject, long generation = 0)
+    public string Mint(string subject, long generation = 0, TimeSpan? lifetime = null)
     {
         var now = DateTime.UtcNow;
         return _handler.CreateToken(new SecurityTokenDescriptor
@@ -164,7 +173,7 @@ public sealed class SpacetimeTokenService
             Audience = Audience,
             IssuedAt = now,
             NotBefore = now,
-            Expires = now.Add(TokenLifetime),
+            Expires = now.Add(lifetime ?? TokenLifetime),
             SigningCredentials = _credentials,
             Claims = new Dictionary<string, object>
             {

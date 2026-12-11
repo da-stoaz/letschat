@@ -2,9 +2,11 @@ use spacetimedb::rand::{Rng, distributions::Alphanumeric};
 use spacetimedb::{Identity, ReducerContext, Table, TimeDuration};
 
 use crate::helpers::{
-    assert_or_err, has_block_either_direction, has_member_role, is_banned, member_key, next_id,
-    require_account, require_invite_permission, require_member_role,
+    assert_or_err, audit, has_block_either_direction, has_member_role, is_banned, member_key, next_id,
+    require_account, require_invite_permission,
 };
+use crate::permissions::{require_standing, MANAGE_INVITES};
+use crate::limits::{rate_limit, Bucket};
 use crate::schema::*;
 
 fn invite_is_active(ctx: &ReducerContext, invite: &Invite) -> bool {
@@ -102,6 +104,7 @@ pub fn create_invite(
     allowed_usernames: Vec<String>,
 ) -> Result<(), String> {
     require_account(ctx)?;
+    rate_limit(ctx, Bucket::Create)?;
     require_invite_permission(ctx, server_id, ctx.sender())?;
     assert_or_err(
         ctx.db.server().id().find(server_id).is_some(),
@@ -158,12 +161,14 @@ pub fn create_invite(
         allowed_usernames: normalized_usernames,
     });
 
+    audit(ctx, server_id, "invite.create", None, None);
     Ok(())
 }
 
 #[spacetimedb::reducer]
 pub fn use_invite(ctx: &ReducerContext, token: String) -> Result<(), String> {
     require_account(ctx)?;
+    rate_limit(ctx, Bucket::Contact)?;
 
     let mut invite_row = ctx
         .db
@@ -257,10 +262,10 @@ pub fn delete_invite(ctx: &ReducerContext, token: String) -> Result<(), String> 
         .find(&token)
         .ok_or_else(|| "invite not found".to_string())?;
 
-    let caller_role = require_member_role(ctx, invite_row.server_id, ctx.sender())?;
-    let can_delete = match caller_role {
-        Role::Owner | Role::Moderator => true,
-        Role::Member => {
+    let caller = require_standing(ctx, invite_row.server_id)?;
+    let can_delete = match caller.has(MANAGE_INVITES) {
+        true => true,
+        false => {
             let server_row = ctx
                 .db
                 .server()
@@ -273,6 +278,7 @@ pub fn delete_invite(ctx: &ReducerContext, token: String) -> Result<(), String> 
     };
     assert_or_err(can_delete, "insufficient permissions to delete invite")?;
     ctx.db.invite().token().delete(token);
+    audit(ctx, invite_row.server_id, "invite.delete", Some(invite_row.created_by), None);
     Ok(())
 }
 
@@ -294,6 +300,7 @@ pub fn send_dm_server_invite(
     server_id: u64,
 ) -> Result<(), String> {
     require_account(ctx)?;
+    rate_limit(ctx, Bucket::Contact)?;
     require_invite_permission(ctx, server_id, ctx.sender())?;
     assert_or_err(
         ctx.db.server().id().find(server_id).is_some(),

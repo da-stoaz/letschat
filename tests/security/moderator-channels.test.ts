@@ -87,8 +87,8 @@ describe('moderator-only channel confidentiality', () => {
     expect(await memberConn.procedures.loadOlderChannelMessagesPage({ ...page, beforeId: 0n })).toEqual([])
     expect(await memberConn.procedures.loadPinnedChannelMessages({ channelId: BigInt(textId) })).toEqual([])
     expect((await ownerConn.procedures.loadOlderChannelMessages(page)).map(row => row.content)).toEqual(['private discussion'])
-    await expect(member.call('set_typing_state', [`channel:${textId}`, true])).rejects.toThrow(/moderator-only/)
-    await expect(member.call('mark_channel_read', [textId])).rejects.toThrow(/moderator-only/)
+    await expect(member.call('set_typing_state', [`channel:${textId}`, true])).rejects.toThrow(/access to this channel/)
+    await expect(member.call('mark_channel_read', [textId])).rejects.toThrow(/access to this channel/)
   })
 
   it('removes protected data from an existing subscription after demotion', async () => {

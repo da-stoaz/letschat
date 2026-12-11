@@ -45,6 +45,9 @@ public sealed class Rebuild(WorkerOptions options, ILogger<Rebuild> logger)
         var groups = await ReadGroupsAsync(db, ct);
         var groupMembers = await ReadGroupMembersAsync(db, ct);
         var groupMessages = await ReadGroupMessagesAsync(db, ct);
+        var spaceRoles = await ReadSpaceRolesAsync(db, ct);
+        var spaceMemberRoles = await ReadSpaceMemberRolesAsync(db, ct);
+        var channelRoleAccess = await ReadChannelRoleAccessAsync(db, ct);
 
         logger.LogInformation(
             "Rebuild: {U} user, {S} server, {C} channel, {M} member, {B} ban, {J} join_request, " +
@@ -54,6 +57,9 @@ public sealed class Rebuild(WorkerOptions options, ILogger<Rebuild> logger)
         logger.LogInformation(
             "Rebuild: {G} group, {Gm} group_member, {Gmsg} group_message.",
             groups.Count, groupMembers.Count, groupMessages.Count);
+        logger.LogInformation(
+            "Rebuild: {R} space_role, {Mr} space_member_role, {Ca} channel_role_access.",
+            spaceRoles.Count, spaceMemberRoles.Count, channelRoleAccess.Count);
 
         var confirmed = new ConfirmedRestore(conn.FrameTick, TimeSpan.FromMinutes(1));
         conn.Reducers.OnArchiveRestoreUser += (ctx, _) => confirmed.Complete(ctx.Event.Status);
@@ -73,6 +79,9 @@ public sealed class Rebuild(WorkerOptions options, ILogger<Rebuild> logger)
         conn.Reducers.OnArchiveRestoreGroupConversation += (ctx, _) => confirmed.Complete(ctx.Event.Status);
         conn.Reducers.OnArchiveRestoreGroupMember += (ctx, _) => confirmed.Complete(ctx.Event.Status);
         conn.Reducers.OnArchiveRestoreGroupMessage += (ctx, _) => confirmed.Complete(ctx.Event.Status);
+        conn.Reducers.OnArchiveRestoreSpaceRole += (ctx, _) => confirmed.Complete(ctx.Event.Status);
+        conn.Reducers.OnArchiveRestoreSpaceMemberRole += (ctx, _) => confirmed.Complete(ctx.Event.Status);
+        conn.Reducers.OnArchiveRestoreChannelRoleAccess += (ctx, _) => confirmed.Complete(ctx.Event.Status);
 
         await SubmitAllAsync(users, conn.Reducers.ArchiveRestoreUser, confirmed, ct);
         await SubmitAllAsync(servers, conn.Reducers.ArchiveRestoreServer, confirmed, ct);
@@ -91,6 +100,9 @@ public sealed class Rebuild(WorkerOptions options, ILogger<Rebuild> logger)
         await SubmitAllAsync(groups, conn.Reducers.ArchiveRestoreGroupConversation, confirmed, ct);
         await SubmitAllAsync(groupMembers, conn.Reducers.ArchiveRestoreGroupMember, confirmed, ct);
         await SubmitAllAsync(groupMessages, conn.Reducers.ArchiveRestoreGroupMessage, confirmed, ct);
+        await SubmitAllAsync(spaceRoles, conn.Reducers.ArchiveRestoreSpaceRole, confirmed, ct);
+        await SubmitAllAsync(spaceMemberRoles, conn.Reducers.ArchiveRestoreSpaceMemberRole, confirmed, ct);
+        await SubmitAllAsync(channelRoleAccess, conn.Reducers.ArchiveRestoreChannelRoleAccess, confirmed, ct);
 
         logger.LogInformation("Rebuild: all durable tables committed successfully.");
     }
@@ -242,6 +254,28 @@ public sealed class Rebuild(WorkerOptions options, ILogger<Rebuild> logger)
         {
             Id = U64(x, 0), GroupId = U64(x, 1), SenderIdentity = Id(x, 2), Content = x.Str(3),
             SentAt = Ts(x, 4), EditedAt = NTs(x, 5),
+        }).ToList();
+
+    private static async Task<List<SpaceRole>> ReadSpaceRolesAsync(NpgsqlConnection db, CancellationToken ct) =>
+        (await QueryAsync(db, "SELECT id, server_id, name, color, permissions, position, legacy_moderator, created_at FROM archive_space_role", ct))
+        .Select(x => new SpaceRole
+        {
+            Id = U64(x, 0), ServerId = U64(x, 1), Name = x.Str(2), Color = x.NStr(3),
+            Permissions = U64(x, 4), Position = (uint)x.I64(5), LegacyModerator = x.Bool(6), CreatedAt = Ts(x, 7),
+        }).ToList();
+
+    private static async Task<List<SpaceMemberRole>> ReadSpaceMemberRolesAsync(NpgsqlConnection db, CancellationToken ct) =>
+        (await QueryAsync(db, "SELECT assignment_key, role_id, server_id, user_identity FROM archive_space_member_role", ct))
+        .Select(x => new SpaceMemberRole
+        {
+            AssignmentKey = x.Str(0), RoleId = U64(x, 1), ServerId = U64(x, 2), UserIdentity = Id(x, 3),
+        }).ToList();
+
+    private static async Task<List<ChannelRoleAccess>> ReadChannelRoleAccessAsync(NpgsqlConnection db, CancellationToken ct) =>
+        (await QueryAsync(db, "SELECT access_key, channel_id, role_id, server_id FROM archive_channel_role_access", ct))
+        .Select(x => new ChannelRoleAccess
+        {
+            AccessKey = x.Str(0), ChannelId = U64(x, 1), RoleId = U64(x, 2), ServerId = U64(x, 3),
         }).ToList();
 
     // ── Column decoders ──

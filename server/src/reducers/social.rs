@@ -4,11 +4,17 @@ use crate::helpers::{
     assert_or_err, block_key, dm_room_key, find_friend_row, friend_pair_key,
     has_block_either_direction, normalize_username, ordered_pair, require_account,
 };
+use crate::limits::{rate_limit, Bucket};
 use crate::schema::*;
 
 #[spacetimedb::reducer]
 pub fn send_friend_request(ctx: &ReducerContext, target_identity: Identity) -> Result<(), String> {
     require_account(ctx)?;
+    rate_limit(ctx, Bucket::Contact)?;
+    friend_request(ctx, target_identity)
+}
+
+fn friend_request(ctx: &ReducerContext, target_identity: Identity) -> Result<(), String> {
     assert_or_err(target_identity != ctx.sender(), "cannot friend yourself")?;
     assert_or_err(
         !has_block_either_direction(ctx, ctx.sender(), target_identity),
@@ -41,6 +47,8 @@ pub fn send_friend_request_by_username(
     username: String,
 ) -> Result<(), String> {
     require_account(ctx)?;
+    // Before the lookup, so the budget also bounds probing for usernames.
+    rate_limit(ctx, Bucket::Contact)?;
     let normalized = normalize_username(&username);
     let target = ctx
         .db
@@ -48,7 +56,7 @@ pub fn send_friend_request_by_username(
         .username()
         .find(&normalized)
         .ok_or_else(|| format!("No user found for username \"{username}\""))?;
-    send_friend_request(ctx, target.identity)
+    friend_request(ctx, target.identity)
 }
 
 #[spacetimedb::reducer]

@@ -10,17 +10,6 @@ using Microsoft.IdentityModel.JsonWebTokens;
 namespace CoreApi.Tests;
 
 /// <summary>
-/// An <see cref="IServiceScopeFactory"/> with nothing registered — the admin
-/// credential resolver finds no Identity store and falls back to the configured
-/// token, which is all these transport-level tests need.
-/// </summary>
-internal static class TestScopes
-{
-    public static IServiceScopeFactory Empty { get; } =
-        new ServiceCollection().BuildServiceProvider().GetRequiredService<IServiceScopeFactory>();
-}
-
-/// <summary>
 /// <see cref="SpacetimeClient.HasVoicePresenceAsync"/> — the room-authorization
 /// gate on <c>/livekit/token</c>. Drives a stub transport so the SQL it issues
 /// and its fail-closed behaviour are pinned without a live SpacetimeDB.
@@ -36,7 +25,7 @@ public sealed class SpacetimeClientVoiceTests
     {
         var options = Options();
         return new SpacetimeClient(
-            new StubFactory(handler), options, new SpacetimeTokenService(options), TestScopes.Empty,
+            new StubFactory(handler), options, new SpacetimeTokenService(options),
             NullLogger<SpacetimeClient>.Instance);
     }
 

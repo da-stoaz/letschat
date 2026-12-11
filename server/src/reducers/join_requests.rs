@@ -1,9 +1,10 @@
 use spacetimedb::{Identity, ReducerContext, Table};
 
 use crate::helpers::{
-    assert_or_err, has_member_role, is_banned, join_request_key, member_key, require_account,
-    require_mod_or_owner,
+    assert_or_err, audit, has_member_role, is_banned, join_request_key, member_key, require_account,
 };
+use crate::permissions::{require_permission, MANAGE_JOIN_REQUESTS};
+use crate::limits::{rate_limit, Bucket};
 use crate::schema::*;
 
 /// A non-member asks to join a discoverable, invite-only space. Only valid for a
@@ -13,6 +14,7 @@ use crate::schema::*;
 #[spacetimedb::reducer]
 pub fn request_to_join(ctx: &ReducerContext, server_id: u64) -> Result<(), String> {
     require_account(ctx)?;
+    rate_limit(ctx, Bucket::Contact)?;
     let caller = ctx.sender();
 
     let server_row = ctx
@@ -78,7 +80,7 @@ pub fn approve_join_request(
     target_identity: Identity,
 ) -> Result<(), String> {
     require_account(ctx)?;
-    require_mod_or_owner(ctx, server_id, ctx.sender())?;
+    require_permission(ctx, server_id, MANAGE_JOIN_REQUESTS)?;
 
     let key = join_request_key(server_id, target_identity);
     assert_or_err(
@@ -102,6 +104,7 @@ pub fn approve_join_request(
     }
 
     ctx.db.join_request().request_key().delete(&key);
+    audit(ctx, server_id, "join_request.approve", Some(target_identity), None);
     Ok(())
 }
 
@@ -114,13 +117,14 @@ pub fn decline_join_request(
     target_identity: Identity,
 ) -> Result<(), String> {
     require_account(ctx)?;
-    require_mod_or_owner(ctx, server_id, ctx.sender())?;
+    require_permission(ctx, server_id, MANAGE_JOIN_REQUESTS)?;
 
     let key = join_request_key(server_id, target_identity);
     if let Some(mut request) = ctx.db.join_request().request_key().find(&key) {
         if !request.declined {
             request.declined = true;
             ctx.db.join_request().request_key().update(request);
+            audit(ctx, server_id, "join_request.decline", Some(target_identity), None);
         }
     }
     Ok(())

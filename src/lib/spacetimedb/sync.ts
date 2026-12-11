@@ -25,10 +25,14 @@ import {
   mapGroupMember,
   mapGroupMessage,
   mapGroupVoiceParticipant,
+  mapSpaceAuditEntry,
+  mapSpaceRole,
   normalizeIdentity,
   sameIdentity,
   dmReadScopeKey,
 } from './mappers'
+import { useAuditLogStore } from '../../stores/auditLogStore'
+import { SPACE_ROLES_INITIAL, useSpaceRolesStore } from '../../stores/spaceRolesStore'
 import { useChannelsStore } from '../../stores/channelsStore'
 import { useConnectionStore } from '../../stores/connectionStore'
 import { useDiscoverStore } from '../../stores/discoverStore'
@@ -205,20 +209,6 @@ export function syncDiscover(conn: DbConnection): void {
 export function syncJoinRequests(conn: DbConnection, users: User[] = syncUsers(conn)): void {
   const me = useConnectionStore.getState().identity
 
-  // Spaces the caller moderates (Owner/Moderator) — they see incoming requests.
-  const moderated = new Set<number>()
-  if (me) {
-    for (const row of conn.db.my_server_members.iter()) {
-      const member = mapServerMember(row)
-      if (
-        sameIdentity(member.userIdentity, me) &&
-        (member.role === 'Owner' || member.role === 'Moderator')
-      ) {
-        moderated.add(member.serverId)
-      }
-    }
-  }
-
   const usersByIdentity = new Map(users.map((user) => [normalizeIdentity(user.identity), user]))
   const mine: Record<number, JoinRequestStatus> = {}
   const byServer: Record<number, JoinRequestWithUser[]> = {}
@@ -227,8 +217,10 @@ export function syncJoinRequests(conn: DbConnection, users: User[] = syncUsers(c
     if (me && sameIdentity(request.userIdentity, me)) {
       mine[request.serverId] = request.declined ? 'declined' : 'pending'
     }
-    // Moderators only act on still-pending requests; declined ones are resolved.
-    if (moderated.has(request.serverId) && !request.declined) {
+    // The view shows someone else's request only to those who may handle it
+    // (owner, or a role with the join-requests permission); they act on
+    // still-pending ones, declined ones are resolved.
+    else if (me && !request.declined) {
       ;(byServer[request.serverId] ??= []).push({
         ...request,
         user: usersByIdentity.get(normalizeIdentity(request.userIdentity)) ?? null,
@@ -447,6 +439,36 @@ export function syncGroupVoice(conn: DbConnection): void {
 }
 
 /** The optional group subscription applied; see `connection.ts`. */
+export function syncAuditLog(conn: DbConnection): void {
+  const byServer: Record<number, ReturnType<typeof mapSpaceAuditEntry>[]> = {}
+  for (const row of conn.db.my_space_audit_log.iter()) {
+    const entry = mapSpaceAuditEntry(row)
+    ;(byServer[entry.serverId] ??= []).push(entry)
+  }
+  for (const entries of Object.values(byServer)) entries.sort((a, b) => b.id - a.id)
+  useAuditLogStore.getState().setEntries(byServer)
+}
+
+/** Roles, who holds them and which open restricted channels; optional like the audit log. */
+export function syncSpaceRoles(conn: DbConnection): void {
+  const rolesByServer: Record<number, ReturnType<typeof mapSpaceRole>[]> = {}
+  for (const row of conn.db.my_space_roles.iter()) {
+    const role = mapSpaceRole(row)
+    ;(rolesByServer[role.serverId] ??= []).push(role)
+  }
+  for (const roles of Object.values(rolesByServer)) roles.sort((a, b) => b.position - a.position)
+  const memberRoleIds: Record<number, Record<string, number[]>> = {}
+  for (const row of conn.db.my_space_member_roles.iter()) {
+    const byMember = (memberRoleIds[toU64Number(row.serverId)] ??= {})
+    ;(byMember[normalizeIdentity(toIdentityString(row.userIdentity))] ??= []).push(toU64Number(row.roleId))
+  }
+  const channelAccess: Record<number, number[]> = {}
+  for (const row of conn.db.my_channel_role_access.iter()) {
+    ;(channelAccess[toU64Number(row.channelId)] ??= []).push(toU64Number(row.roleId))
+  }
+  useSpaceRolesStore.setState({ rolesByServer, memberRoleIds, channelAccess })
+}
+
 export function syncGroupState(conn: DbConnection): void {
   syncGroups(conn)
   syncGroupMessages(conn)
@@ -560,6 +582,8 @@ export function resetClientState(): void {
   useDmStore.setState({ conversations: {}, olderByConversation: {}, historyExhausted: {} })
   useDmVoiceStore.setState({ participantsByRoom: {} })
   useGroupStore.setState(GROUP_STORE_INITIAL)
+  useAuditLogStore.setState({ supported: false, entriesByServer: {} })
+  useSpaceRolesStore.setState(SPACE_ROLES_INITIAL)
   useReadStore.getState().reset()
   useTypingStore.getState().reset()
   useInvitesStore.setState({ invitesByServer: {} })
