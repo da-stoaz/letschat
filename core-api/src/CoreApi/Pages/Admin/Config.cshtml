@@ -20,8 +20,12 @@
     <div class="alert alert-error">@Model.Error</div>
 }
 
+<nav class="config-nav" aria-label="Sections">
+    <a href="#spaces">Spaces</a><a href="#registration">Registration</a><a href="#rate-limiting">Rate limiting</a><a href="#uploads">File uploads</a><a href="#email">Email</a>
+</nav>
+
 <form method="post" id="config-form">
-    <div class="card">
+    <div class="card" id="spaces">
         <h2>Spaces</h2>
         <p class="hint" style="margin-top:0">
             Who can call <code>create_server</code> on the SpacetimeDB module. Lives in
@@ -54,7 +58,7 @@
         </div>
     </div>
 
-    <div class="card">
+    <div class="card" id="registration">
         <h2>Registration</h2>
         <div class="field check">
             <input type="checkbox" id="ro" name="RegistrationOpen" value="true" checked="@Model.RegistrationOpen">
@@ -71,7 +75,7 @@
         <p class="hint">Admin approval only applies when email confirmation is enabled.</p>
     </div>
 
-    <div class="card">
+    <div class="card" id="rate-limiting">
         <h2>Rate limiting</h2>
         <p class="hint" style="margin-top:0">Per-IP limit, counted separately for registration, email, and password requests. Sign-in allows 10× this, since failed passwords already lock the account.</p>
         <div class="field">
@@ -84,7 +88,7 @@
         </div>
     </div>
 
-    <div class="card">
+    <div class="card" id="uploads">
         <h2>File uploads</h2>
         <p class="hint" style="margin-top:0">Limits for new uploads. Existing upload sessions keep their original part size.</p>
         <div class="field">
@@ -102,7 +106,7 @@
         <div class="field">
             <label for="uus">Stored files per user (MiB)</label>
             <input class="input" type="number" min="0" id="uus" name="UserStorageLimitMiB" value="@Model.UserStorageLimitMiB">
-            <div class="hint">0 means unlimited. Pending uploads reserve space; deleting a file releases it after storage cleanup succeeds.</div>
+            <div class="hint">0 means unlimited. Pending uploads reserve space. People see their usage and delete their largest files under Settings → Storage.</div>
         </div>
         <div class="field">
             <label for="uis">Stored files across this installation (MiB)</label>
@@ -122,10 +126,10 @@
         {
             <p class="hint">Storage inventory is still loading; usage is not available yet.</p>
         }
-        <p class="hint">Browser downloads currently buffer the whole file in memory. Raising this limit can strain clients until download streaming/resume is implemented.</p>
+        <p class="hint">The browser app holds a whole download in memory before saving it (the desktop app writes to disk), so a very large file limit can strain browser users.</p>
     </div>
 
-    <div class="card">
+    <div class="card" id="email">
         <h2>Email / SMTP</h2>
         <div class="field">
             <label for="sh">SMTP host</label>

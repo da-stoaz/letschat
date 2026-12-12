@@ -20,7 +20,7 @@
     <a class="stat" href="/admin/users"><div class="label">Total accounts</div><div class="value">@Model.Total.ToString("N0")</div><div class="small muted">@Model.Accounts.GetValueOrDefault(AccountStatus.Active) active · @Model.Admins administrators</div></a>
     <a class="stat" href="/admin/pending"><div class="label">Awaiting approval</div><div class="value">@Model.PendingApproval</div><div class="small muted">@(Model.PendingApproval > 0 ? "Review access requests →" : "No requests to review")</div></a>
     <div class="stat"><div class="label">New accounts · 14 days</div><div class="value">@signups.ToString("N0")</div><div class="small muted">@Model.Signups.Last().Count created today (UTC)</div></div>
-    <a class="stat" href="/admin/config"><div class="label">Stored files</div><div class="value">@(Model.InventoryReady ? IndexModel.Bytes(Model.StoredBytes) : "—")</div><div class="small muted">@(Model.InventoryReady ? $"{Model.StoredFiles:N0} files · {Model.PendingUploads:N0} pending uploads" : "Storage inventory is syncing")</div></a>
+    <a class="stat" href="/admin/config#uploads"><div class="label">Stored files</div><div class="value">@(Model.InventoryReady ? IndexModel.Bytes(Model.StoredBytes) : "—")</div><div class="small muted">@(Model.InventoryReady ? $"{Model.StoredFiles:N0} files · {Model.PendingUploads:N0} pending uploads" : "Storage inventory is syncing")</div></a>
 </div>
 
 <div class="dashboard-columns">
@@ -50,7 +50,7 @@
         <p class="small muted">Active means approved to sign in, not currently online.</p>
     </section>
     <section class="card">
-        <div class="dashboard-section-heading"><h2>Storage &amp; uploads</h2><a href="/admin/config" class="small">Edit limits →</a></div>
+        <div class="dashboard-section-heading"><h2>Storage &amp; uploads</h2><a href="/admin/config#uploads" class="small">Edit limits →</a></div>
         @if (!Model.InventoryReady)
         {
             <p class="muted">Storage inventory is syncing. Usage will be available once the scan completes.</p>
@@ -64,13 +64,20 @@
                 <p class="small muted">@Model.StoragePercent.ToString("0.#")% of @IndexModel.Bytes(Model.Settings.InstanceStorageLimitMiB * 1048576) quota used</p>
                 @if (Model.StoragePercent >= 90) { <p class="storage-warning">Storage quota is nearly full or exceeded. Review limits before new uploads are blocked.</p> }
             }
-            else { <p class="small muted">No instance storage quota configured.</p> }
             <dl class="dashboard-settings"><dt>Confirmed files</dt><dd>@Model.StoredFiles.ToString("N0") · @IndexModel.Bytes(Model.StoredBytes)</dd><dt>Pending reservations</dt><dd>@Model.PendingUploads.ToString("N0") · @IndexModel.Bytes(Model.ReservedBytes)</dd></dl>
         }
+        <h3 class="dashboard-subheading">Limits</h3>
+        <dl class="dashboard-settings">
+            <dt>Whole installation</dt><dd>@IndexModel.Limit(Model.Settings.InstanceStorageLimitMiB)</dd>
+            <dt>Per user</dt><dd>@IndexModel.Limit(Model.Settings.UserStorageLimitMiB)</dd>
+            <dt>Per space</dt><dd>@IndexModel.Limit(Model.Settings.SpaceStorageLimitMiB)</dd>
+            <dt>Uploads per user per day</dt><dd>@IndexModel.Limit(Model.Settings.DailyUploadQuotaMiB)</dd>
+            <dt>Largest file</dt><dd>@IndexModel.Limit(Model.Settings.UploadMaxFileSizeMiB)</dd>
+        </dl>
         <p class="small muted">Tracked uploads only; excludes database and other disk usage.</p>
     </section>
     <section class="card">
-        <div class="dashboard-section-heading"><h2>Access &amp; registration</h2><a href="/admin/config" class="small">Configure →</a></div>
+        <div class="dashboard-section-heading"><h2>Access &amp; registration</h2><a href="/admin/config#registration" class="small">Configure →</a></div>
         <dl class="dashboard-settings">
             <dt>Registration</dt><dd>@(Model.Settings.RegistrationOpen ? "Open" : "Closed")</dd>
             <dt>Email confirmation</dt><dd>@(Model.Settings.RequireEmailConfirmation ? "Required" : "Not required")</dd>

@@ -48,5 +48,7 @@ public sealed class DashboardTests
         Assert.Equal("action-6", page.RecentActivity.First().Action);
         Assert.Equal("100", IndexModel.Percent(110));
         Assert.Equal("0", IndexModel.Percent(-1));
+        Assert.Equal("Unlimited", IndexModel.Limit(0));
+        Assert.Equal("1.5 GiB", IndexModel.Limit(1536).Replace(',', '.'));
     }
 }
