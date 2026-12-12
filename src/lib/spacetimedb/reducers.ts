@@ -349,6 +349,9 @@ export const reducers = {
     spacetimedbClient.call('sendGroupMessage', { groupId: toU64(groupId, 'groupId'), content }),
   editGroupMessage: (messageId: number, newContent: string) =>
     spacetimedbClient.call('editGroupMessage', { messageId: toU64(messageId, 'messageId'), newContent }),
+  /** Takes the caller's file off their messages so core-api can delete it. */
+  removeMyAttachment: (storageKey: string) =>
+    spacetimedbClient.call('removeMyAttachment', { storageKey }),
   deleteGroupMessage: (messageId: number) =>
     spacetimedbClient.call('deleteGroupMessage', { messageId: toU64(messageId, 'messageId') }),
   markGroupRead: (groupId: number) =>

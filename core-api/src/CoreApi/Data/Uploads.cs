@@ -68,8 +68,8 @@ public sealed class ConfirmedUpload
     public long VideoBytes { get; set; }
     public string? VideoManifest { get; set; }
     /// <summary>
-    /// Space the object is charged to (channel attachments and icons). Null for
-    /// DMs, groups and avatars, and until <c>SpaceUsageBackfill</c> resolves an
+    /// Space the object is charged to (channel attachments). Null for DMs,
+    /// groups, avatars and space icons, and until <c>SpaceUsageBackfill</c> resolves an
     /// object stored before spaces were tracked.
     /// </summary>
     public long? ServerId { get; set; }

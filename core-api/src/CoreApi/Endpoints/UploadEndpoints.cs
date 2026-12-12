@@ -20,6 +20,7 @@ public static class UploadEndpoints
     private const int PresignDownloadSeconds = 3600;           // 1 h GET lifetime
     private const long PendingUploadTtlSeconds = 900;          // 15 min to /confirm
     private const long MultipartUploadTtlSeconds = 7200;       // 2 h to /confirm
+    private const int MyUploadsLimit = 200;
     private const int MaxBatchKeys = 128;
 
     private static readonly string[] BlockedMimePrefixes =
@@ -41,6 +42,8 @@ public static class UploadEndpoints
         routes.MapPost("/uploads/abort", AbortUpload);
         routes.MapPost("/uploads/quota", QuotaStatus);
         routes.MapPost("/uploads/space-usage", SpaceStorage);
+        routes.MapPost("/uploads/mine", MyUploads);
+        routes.MapPost("/uploads/delete", DeleteUpload);
         routes.MapPost("/uploads/download-url", DownloadUrl);
         routes.MapPost("/uploads/download-urls", DownloadUrls);
     }
@@ -315,6 +318,51 @@ public static class UploadEndpoints
             ? await StorageUsage.SpaceRetainedAndPendingAsync(db, (long)request.ServerId, ct)
             : (long?)null;
         return new SpaceStorageResponse(used, settings.SpaceStorageLimitMiB * UploadLimits.MiB);
+    }
+
+    /// <summary>The caller's stored files, largest first, for Settings → Storage.</summary>
+    private static async Task<MyUploadsResponse> MyUploads(
+        UploadQuotaRequest request, TokenService tokens, UserManager<ApplicationUser> users,
+        AppDbContext db, CancellationToken ct)
+    {
+        var username = await RequireSession(request.SessionToken, tokens, users);
+        // ponytail: the 200 largest only; page it if people need to reach the long tail.
+        var files = await db.ConfirmedUploads.AsNoTracking()
+            .Where(row => row.Username == username)
+            .OrderByDescending(row => row.FileSize + row.VideoBytes)
+            .ThenBy(row => row.StorageKey)
+            .Take(MyUploadsLimit)
+            .Select(row => new MyUpload(
+                row.StorageKey, row.FileName, row.FileSize + row.VideoBytes, row.MimeType, row.ConfirmedAt))
+            .ToListAsync(ct);
+        return new MyUploadsResponse(files);
+    }
+
+    /// <summary>
+    /// Deletes one of the caller's files now, once nothing references it: the
+    /// client first takes it off its messages with <c>remove_my_attachment</c>.
+    /// The same claim the collector uses decides, so a file still attached
+    /// anywhere (or re-attached meanwhile) is refused, never deleted.
+    /// </summary>
+    private static async Task<IResult> DeleteUpload(
+        UploadDeletePayload payload, TokenService tokens, UserManager<ApplicationUser> users,
+        AppDbContext db, StorageService storage, SpacetimeClient spacetime, CancellationToken ct)
+    {
+        var username = await RequireSession(payload.SessionToken, tokens, users);
+        if (!await db.ConfirmedUploads.AsNoTracking()
+                .AnyAsync(row => row.StorageKey == payload.StorageKey && row.Username == username, ct))
+        {
+            throw ApiException.BadRequest("File not found.");
+        }
+        var claimed = await spacetime.ClaimUnreferencedStorageAsync([payload.StorageKey], ct)
+            ?? throw Unavailable();
+        if (!claimed.Contains(payload.StorageKey))
+        {
+            throw ApiException.Conflict(
+                "This file is still in use as a profile picture, a space icon or in a message.");
+        }
+        await PendingUploadSweeper.DeleteClaimedAsync(db, storage, payload.StorageKey, long.MaxValue, ct);
+        return Results.NoContent();
     }
 
     private static async Task<UploadConfirmResponse> ConfirmUpload(

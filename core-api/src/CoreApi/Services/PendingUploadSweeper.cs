@@ -164,29 +164,7 @@ public sealed class PendingUploadSweeper(
         {
             try
             {
-                db.ChangeTracker.Clear();
-                await using var deletion = db.Database.IsRelational()
-                    ? await db.Database.BeginTransactionAsync(ct) : null;
-                var current = await VideoPlaybackWorker.LockUploadAsync(db, upload.StorageKey, ct);
-                if (current is null || current.ConfirmedAt >= cutoff) continue;
-                await storage.DeleteObjectAsync(upload.StorageKey);
-                await storage.DeleteObjectAsync(upload.StorageKey + VideoThumbnailWorker.KeySuffix);
-                await storage.DeleteVideoPlaybackAsync(upload.StorageKey, ct);
-                if (db.Database.IsRelational())
-                {
-                    swept += await db.ConfirmedUploads
-                        .Where(row => row.StorageKey == upload.StorageKey && row.ConfirmedAt < cutoff)
-                        .ExecuteDeleteAsync(ct);
-                }
-                else
-                {
-                    if (current is not null && current.ConfirmedAt < cutoff)
-                    {
-                        db.ConfirmedUploads.Remove(current);
-                        swept += await db.SaveChangesAsync(ct);
-                    }
-                }
-                if (deletion is not null) await deletion.CommitAsync(ct);
+                swept += await DeleteClaimedAsync(db, storage, upload.StorageKey, cutoff, ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -204,6 +182,39 @@ public sealed class PendingUploadSweeper(
         {
             logger.LogInformation("Removed {Count} unreferenced confirmed object(s) from storage.", swept);
         }
+    }
+
+    /// <summary>
+    /// Deletes a key <c>claim_unreferenced_storage</c> claimed: the object, its
+    /// poster frame and playback copy, then its row. Only a row confirmed before
+    /// <paramref name="confirmedBefore"/> goes, so the collector never takes an
+    /// upload still within its grace period. Returns the rows deleted.
+    /// </summary>
+    internal static async Task<int> DeleteClaimedAsync(
+        AppDbContext db, StorageService storage, string storageKey, long confirmedBefore, CancellationToken ct)
+    {
+        db.ChangeTracker.Clear();
+        await using var deletion = db.Database.IsRelational()
+            ? await db.Database.BeginTransactionAsync(ct) : null;
+        var current = await VideoPlaybackWorker.LockUploadAsync(db, storageKey, ct);
+        if (current is null || current.ConfirmedAt >= confirmedBefore) return 0;
+        await storage.DeleteObjectAsync(storageKey);
+        await storage.DeleteObjectAsync(storageKey + VideoThumbnailWorker.KeySuffix);
+        await storage.DeleteVideoPlaybackAsync(storageKey, ct);
+        int deleted;
+        if (db.Database.IsRelational())
+        {
+            deleted = await db.ConfirmedUploads
+                .Where(row => row.StorageKey == storageKey && row.ConfirmedAt < confirmedBefore)
+                .ExecuteDeleteAsync(ct);
+        }
+        else
+        {
+            db.ConfirmedUploads.Remove(current);
+            deleted = await db.SaveChangesAsync(ct);
+        }
+        if (deletion is not null) await deletion.CommitAsync(ct);
+        return deleted;
     }
 
     /// <summary>

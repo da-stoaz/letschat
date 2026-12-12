@@ -2,6 +2,7 @@ import { AccountTab } from './AccountTab'
 import { ConnectionTab } from './ConnectionTab'
 import { NotificationsTab } from './NotificationsTab'
 import { AudioTab } from './AudioTab'
+import { StorageTab } from './StorageTab'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 
 export function SettingsPanel() {
@@ -18,6 +19,7 @@ export function SettingsPanel() {
           <TabsTrigger value="connection" className="flex-1">Connection</TabsTrigger>
           <TabsTrigger value="notifications" className="flex-1">Notifications</TabsTrigger>
           <TabsTrigger value="audio" className="flex-1">Voice &amp; video</TabsTrigger>
+          <TabsTrigger value="storage" className="flex-1">Storage</TabsTrigger>
         </TabsList>
 
         <TabsContent value="account" keepMounted>
@@ -33,6 +35,9 @@ export function SettingsPanel() {
         </TabsContent>
         <TabsContent value="audio">
           <AudioTab />
+        </TabsContent>
+        <TabsContent value="storage">
+          <StorageTab />
         </TabsContent>
       </Tabs>
     </section>

@@ -424,6 +424,68 @@ fn ensure_not_claimed(ctx: &ReducerContext, storage_key: &str) -> Result<(), Str
     Ok(())
 }
 
+/// Re-derives a message's references from its content after
+/// [`strip_attachment`] removed one; the remaining keys were validated when the
+/// message was written.
+pub(crate) fn resync_message_references(ctx: &ReducerContext, owner_key: &str, content: &str) {
+    replace_references(ctx, owner_key, attachment_keys(content).unwrap_or_default());
+}
+
+pub(crate) enum Stripped {
+    /// The message doesn't carry the file.
+    Unchanged,
+    /// The message without the file. Its name is kept under `removed`, which
+    /// clients from 1.14 show as "File removed"; older clients ignore it.
+    Updated(String),
+    /// Nothing would be left: no text and no other file.
+    Empty,
+}
+
+pub(crate) fn strip_attachment(content: &str, storage_key: &str) -> Result<Stripped, String> {
+    let Some(start) = content.rfind(MARKER_PREFIX) else {
+        return Ok(Stripped::Unchanged);
+    };
+    let invalid = || "invalid attachment metadata".to_string();
+    let encoded = content[start + MARKER_PREFIX.len()..]
+        .strip_suffix(MARKER_SUFFIX)
+        .ok_or_else(invalid)?;
+    let decoded = URL_SAFE_NO_PAD.decode(encoded).map_err(|_| invalid())?;
+    let mut payload: serde_json::Value = serde_json::from_slice(&decoded).map_err(|_| invalid())?;
+    let attachments = payload
+        .get_mut("attachments")
+        .and_then(|value| value.as_array_mut())
+        .ok_or_else(invalid)?;
+    let is_target = |entry: &serde_json::Value| {
+        entry.get("storageKey").and_then(|key| key.as_str()).map(str::trim) == Some(storage_key)
+    };
+    let names: Vec<serde_json::Value> = attachments
+        .iter()
+        .filter(|entry| is_target(entry))
+        .map(|entry| serde_json::json!({ "fileName": entry.get("fileName").cloned().unwrap_or_default() }))
+        .collect();
+    if names.is_empty() {
+        return Ok(Stripped::Unchanged);
+    }
+    attachments.retain(|entry| !is_target(entry));
+    let nothing_left = attachments.is_empty();
+
+    let text = content[..start].trim_end();
+    if text.is_empty() && nothing_left {
+        return Ok(Stripped::Empty);
+    }
+    let removed = payload
+        .as_object_mut()
+        .ok_or_else(invalid)?
+        .entry("removed")
+        .or_insert_with(|| serde_json::Value::Array(Vec::new()));
+    removed.as_array_mut().ok_or_else(invalid)?.extend(names);
+    let marker = format!(
+        "{MARKER_PREFIX}{}{MARKER_SUFFIX}",
+        URL_SAFE_NO_PAD.encode(payload.to_string())
+    );
+    Ok(Stripped::Updated(if text.is_empty() { marker } else { format!("{text}\n\n{marker}") }))
+}
+
 fn replace_references(ctx: &ReducerContext, owner_key: &str, storage_keys: Vec<String>) {
     remove_references(ctx, owner_key);
     for storage_key in storage_keys {
@@ -556,4 +618,37 @@ mod tests {
     fn rejects_a_truncated_marker_instead_of_losing_its_reference() {
         assert!(attachment_keys("[[LC_ATTACHMENTS_V1:not-base64]]").is_err());
     }
+
+    fn marker(json: &str) -> String {
+        format!("{MARKER_PREFIX}{}{MARKER_SUFFIX}", URL_SAFE_NO_PAD.encode(json))
+    }
+
+    #[test]
+    fn strips_one_file_and_keeps_its_name() {
+        let a = r#"{"storageKey":"uploads/ch/5/alice/a.png","fileName":"a.png","fileSize":1,"mimeType":"image/png"}"#;
+        let b = r#"{"storageKey":"uploads/ch/5/alice/b.pdf","fileName":"b.pdf","fileSize":2,"mimeType":"application/pdf"}"#;
+        let content = format!("hello\n\n{}", marker(&format!(r#"{{"v":1,"attachments":[{a},{b}]}}"#)));
+
+        let Stripped::Updated(updated) = strip_attachment(&content, "uploads/ch/5/alice/a.png").unwrap() else {
+            panic!("expected an update");
+        };
+        assert!(updated.starts_with("hello\n\n"));
+        assert_eq!(attachment_keys(&updated).unwrap(), vec!["uploads/ch/5/alice/b.pdf"]);
+        let Stripped::Updated(text_only) = strip_attachment(&updated, "uploads/ch/5/alice/b.pdf").unwrap() else {
+            panic!("the text stays");
+        };
+        assert!(attachment_keys(&text_only).unwrap().is_empty());
+        let start = text_only.rfind(MARKER_PREFIX).unwrap();
+        let payload: serde_json::Value = serde_json::from_slice(
+            &URL_SAFE_NO_PAD.decode(&text_only[start + MARKER_PREFIX.len()..text_only.len() - MARKER_SUFFIX.len()]).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(payload["removed"], serde_json::json!([{ "fileName": "a.png" }, { "fileName": "b.pdf" }]));
+
+        assert!(matches!(strip_attachment(&content, "uploads/ch/5/alice/other.png").unwrap(), Stripped::Unchanged));
+        assert!(matches!(strip_attachment("no files here", "uploads/ch/5/alice/a.png").unwrap(), Stripped::Unchanged));
+        let only_file = marker(&format!(r#"{{"v":1,"attachments":[{a}]}}"#));
+        assert!(matches!(strip_attachment(&only_file, "uploads/ch/5/alice/a.png").unwrap(), Stripped::Empty));
+    }
 }
+

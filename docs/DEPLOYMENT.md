@@ -608,7 +608,8 @@ once. Later changes in `/admin/config` take effect for new requests immediately;
 editing `.env` again does not overwrite them. Existing sessions retain their
 original reservation and part size. The API publishes the effective limits in
 discovery; authenticated users can read current personal usage at
-`POST /uploads/quota`. The admin page shows tracked installation usage. Stored
+`POST /uploads/quota`, and see and delete their largest files in
+Settings → Storage (`/uploads/mine`, `/uploads/delete`). The admin page shows tracked installation usage. Stored
 quota changes never delete existing files; a lower limit blocks new requests
 until enough tracked objects are removed. Registry rows remain charged until
 MinIO deletion succeeds. At startup, quota-limited upload requests wait for a

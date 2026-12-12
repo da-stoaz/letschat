@@ -4,6 +4,7 @@ import { authServiceSpaceStorage } from '@/lib/authService'
 import { withSessionTokenRetry } from '@/lib/uploadSession'
 import { formatFileSize } from '@/features/chat/components/attachments/attachmentUtils'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { StorageMeter } from '@/components/StorageMeter'
 
 /** Files posted in this space's channels, against the instance's per-space limit. */
 export function SpaceStorageCard({ serverId }: { serverId: number }) {
@@ -33,18 +34,7 @@ export function SpaceStorageCard({ serverId }: { serverId: number }) {
       </CardHeader>
       <CardContent className="space-y-2">
         <p className="text-sm">{summary}</p>
-        {share !== null ? (
-          <div
-            role="meter"
-            aria-label="Space storage used"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(share * 100)}
-            className="h-2 overflow-hidden rounded-full bg-muted"
-          >
-            <div className={share >= 0.9 ? 'h-full bg-destructive' : 'h-full bg-primary'} style={{ width: `${share * 100}%` }} />
-          </div>
-        ) : null}
+        {data?.usedBytes != null ? <StorageMeter label="Space storage used" usedBytes={data.usedBytes} limitBytes={data.limitBytes} /> : null}
         {share !== null && share >= 0.9 ? (
           <p className="text-xs text-muted-foreground">When it's full, new uploads are refused until old files are deleted.</p>
         ) : null}
