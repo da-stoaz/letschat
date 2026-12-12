@@ -2,7 +2,7 @@
 import PageLayout from "@/layouts/PageLayout.astro";
 import { GITHUB_DISCUSSIONS, GITHUB_ISSUE_NEW } from "@/lib/site";
 
-const updatedAt = "December 4, 2026";
+const updatedAt = "December 12, 2026";
 
 // Delivered and merged to main.
 const shipped = [
@@ -117,6 +117,19 @@ const shipped = [
       "Blocked people's messages are hidden in groups. Apps older than 1.10 don't show groups.",
     ],
   },
+  {
+    id: "v1.14",
+    focus: "Space operations & limits",
+    blurb: "Tools for running a busy space, and limits that keep one space or account from filling the server.",
+    items: [
+      "Custom roles per space, with colors, permissions and a ranking; channels restricted to chosen roles; the member list groups people by their top role and shows its color.",
+      "An audit log of every change to a space, in Space settings for owners and moderators and in the server log for operators.",
+      "Per-account limits on sending messages, contacting people and creating spaces, channels and invites, so a flood of bots or a stolen account cannot fill the server.",
+      "An optional storage limit per space, set in the admin panel, with each space's usage shown to its owners.",
+      "Downloads continue after a dropped connection, and a large upload attached again after the app restarts continues where it stopped, within 2 hours.",
+      "core-api signs its admin calls with its own control-plane identity; storage limits and 500 MB uploads confirmed on a production server behind Cloudflare Tunnel.",
+    ],
+  },
 ];
 
 // Ahead. `status` picks the group on the page (Now = in progress, Next = up
@@ -158,22 +171,6 @@ const upcoming = [
       "A ringing tone while your call is waiting for an answer; the incoming ring gets a proper sound.",
       "A sound for new notifications, following the existing notification settings and quiet hours.",
       "One volume and on/off switches per sound group, played on your selected call output where supported.",
-    ],
-  },
-  {
-    id: "Spaces",
-    focus: "Space operations & limits",
-    priority: "P1",
-    status: "Planned",
-    effort: "~2 months",
-    goals: [
-      "Verify the per-user and instance storage limits and >100 MB multipart uploads on a real deployment behind Cloudflare Tunnel; both shipped in v1.1.",
-      "Resumable downloads, and continuing an upload after the app restarts.",
-      "Per-space storage quotas.",
-      "Done: core-api signs its admin calls with its own control-plane identity, so they no longer depend on the publisher token or a signed-in admin account.",
-      "Done: an audit log of every change to a space, in Space settings for owners and moderators and in the server log for operators.",
-      "Done: custom roles per space, with colors, permissions and a ranking, and channels restricted to chosen roles.",
-      "Done: per-account limits on sending messages, contacting people and creating spaces, channels and invites, so a flood of bots or a stolen account cannot fill the server.",
     ],
   },
   {
