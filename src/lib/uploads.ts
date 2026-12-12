@@ -3,6 +3,7 @@ import {
   authServiceUploadStatus, type UploadRequestResponse, type UploadScope,
 } from './authService'
 import { withSessionTokenRetry } from './uploadSession'
+import { queryClient } from './queryClient'
 import type { ChatMessageAttachment } from '../types/attachments'
 
 export { clearSignedDownloadUrlCache, getSignedDownloadUrl, getSignedDownloadUrls } from './downloadUrls'
@@ -362,6 +363,9 @@ export async function uploadSingleFile(
   activeUploads.delete(file)
   rememberResumable(resumableKey(file, scopeKey), null)
   onStage?.(file, 'done')
+  // Storage usage changed: the warning banner and Storage views re-check.
+  void queryClient.invalidateQueries({ queryKey: ['upload-quota'] })
+  void queryClient.invalidateQueries({ queryKey: ['space-storage'] })
 
   return {
     storageKey: confirmed.storageKey,

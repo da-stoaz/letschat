@@ -1,3 +1,5 @@
+import { useEffect, useRef } from 'react'
+import { useLocation } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { HardDriveIcon } from 'lucide-react'
 import { authServiceSpaceStorage } from '@/lib/authService'
@@ -13,6 +15,12 @@ export function SpaceStorageCard({ serverId }: { serverId: number }) {
     queryFn: () => withSessionTokenRetry((sessionToken) => authServiceSpaceStorage({ sessionToken, serverId })),
     staleTime: 60_000,
   })
+  // The storage warning banner links here with #storage.
+  const ref = useRef<HTMLDivElement>(null)
+  const { hash } = useLocation()
+  useEffect(() => {
+    if (hash === '#storage') ref.current?.scrollIntoView({ block: 'center' })
+  }, [hash])
 
   let summary = 'Checking…'
   if (isError) summary = 'Storage usage is unavailable right now.'
@@ -24,7 +32,7 @@ export function SpaceStorageCard({ serverId }: { serverId: number }) {
   const share = data?.usedBytes != null && data.limitBytes > 0 ? Math.min(1, data.usedBytes / data.limitBytes) : null
 
   return (
-    <Card className="border-border/70 bg-background/40">
+    <Card ref={ref} className="border-border/70 bg-background/40">
       <CardHeader className="pb-3">
         <CardTitle className="flex items-center gap-2 text-base">
           <HardDriveIcon className="size-4 text-muted-foreground" />
