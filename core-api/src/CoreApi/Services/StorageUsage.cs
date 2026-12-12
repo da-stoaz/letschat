@@ -17,4 +17,17 @@ public static class StorageUsage
             .Select(row => row.FileSize);
         return confirmed.Concat(pending).SumAsync(ct);
     }
+
+    /// <summary>Same snapshot rule, for everything charged to one space.</summary>
+    public static Task<long> SpaceRetainedAndPendingAsync(
+        AppDbContext db, long serverId, CancellationToken ct = default)
+    {
+        var confirmed = db.ConfirmedUploads
+            .Where(row => row.ServerId == serverId)
+            .Select(row => row.FileSize + row.VideoBytes);
+        var pending = db.PendingUploads
+            .Where(row => row.ServerId == serverId)
+            .Select(row => row.FileSize);
+        return confirmed.Concat(pending).SumAsync(ct);
+    }
 }

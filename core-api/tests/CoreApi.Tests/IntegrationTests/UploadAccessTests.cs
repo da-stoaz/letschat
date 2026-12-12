@@ -270,7 +270,8 @@ public sealed class UploadAccessTests
     [InlineData("group", "uploads/grp/4/alice/")]
     public async Task Request_Writes_The_Scope_Into_The_Key(string kind, string prefix)
     {
-        using var factory = new LetsChatWebApplicationFactory();
+        using var spacetime = new SqlStub { Respond = sql => sql.Contains("my_channels WHERE id = 5") ? "[[3]]" : "[]" };
+        using var factory = new LetsChatWebApplicationFactory { SpacetimeTransport = spacetime };
         var client = factory.CreateClient();
         var (alice, _) = await RegisterAsync(client, "alice");
 
@@ -315,7 +316,8 @@ public sealed class UploadAccessTests
     [Fact]
     public async Task Pending_Uploads_Reserve_The_Daily_Quota_Without_Confirm()
     {
-        using var factory = new LetsChatWebApplicationFactory();
+        using var spacetime = new SqlStub { Respond = sql => sql.Contains("my_channels WHERE id = 1") ? "[[1]]" : "[]" };
+        using var factory = new LetsChatWebApplicationFactory { SpacetimeTransport = spacetime };
         var client = factory.CreateClient();
         var (alice, _) = await RegisterAsync(client, "quotauser");
 
@@ -415,6 +417,61 @@ public sealed class UploadAccessTests
         db.ConfirmedUploads.Remove(db.ConfirmedUploads.Single());
         await db.SaveChangesAsync();
         Assert.Equal(HttpStatusCode.OK, (await Request(bob, 2, "bob-after-cleanup.bin")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Space_Limit_Counts_Every_Members_Channel_Files_But_Not_Dms()
+    {
+        // Channels 1 and 2 are in space 7, channel 3 in space 8; channel 9 is hidden.
+        using var spacetime = new SqlStub
+        {
+            Respond = sql => sql switch
+            {
+                _ when sql.Contains("my_channels WHERE id = 1") || sql.Contains("my_channels WHERE id = 2") => "[[7]]",
+                _ when sql.Contains("my_channels WHERE id = 3") => "[[8]]",
+                _ when sql.Contains("my_server_members WHERE server_id = 7") => "[[7]]",
+                _ => "[]",
+            },
+        };
+        using var factory = new LetsChatWebApplicationFactory { SpacetimeTransport = spacetime };
+        var client = factory.CreateClient();
+        var (alice, _) = await RegisterAsync(client, "spacealice");
+        var (bob, _) = await RegisterAsync(client, "spacebob");
+        factory.Services.GetRequiredService<StorageInventoryState>().MarkReady();
+        await factory.Services.GetRequiredService<SystemConfigService>()
+            .UpdateAsync(row => row.SpaceStorageLimitMiB = 10);
+
+        Task<HttpResponseMessage> Request(JsonElement token, int mib, object scope) =>
+            LetsChatWebApplicationFactory.PostJsonAsync(client, "/uploads/request", new
+            {
+                sessionToken = token,
+                fileName = "file.bin",
+                fileSize = mib * UploadLimits.MiB,
+                mimeType = "application/octet-stream",
+                scope,
+            });
+
+        Assert.Equal(HttpStatusCode.OK, (await Request(alice, 6, new { kind = "channel", channelId = 1 })).StatusCode);
+        var full = await Request(bob, 5, new { kind = "channel", channelId = 2 });
+        Assert.Equal(HttpStatusCode.BadRequest, full.StatusCode);
+        Assert.Contains("storage is full: 4 MiB remaining", await full.Content.ReadAsStringAsync());
+        // Another space, a DM and the bare legacy shape are not charged to space 7.
+        Assert.Equal(HttpStatusCode.OK, (await Request(bob, 5, new { kind = "channel", channelId = 3 })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Request(bob, 5, new { kind = "dm", partner = "spacealice" })).StatusCode);
+        // A channel the uploader cannot see is refused, not left uncharged.
+        var hidden = await Request(bob, 1, new { kind = "channel", channelId = 9 });
+        Assert.Equal(HttpStatusCode.BadRequest, hidden.StatusCode);
+
+        var usage = await LetsChatWebApplicationFactory.PostJsonAsync(client, "/uploads/space-usage",
+            new { sessionToken = alice, serverId = 7 });
+        Assert.Equal(HttpStatusCode.OK, usage.StatusCode);
+        using var doc = JsonDocument.Parse(await usage.Content.ReadAsStringAsync());
+        Assert.Equal(6 * UploadLimits.MiB, doc.RootElement.GetProperty("usedBytes").GetInt64());
+        Assert.Equal(10 * UploadLimits.MiB, doc.RootElement.GetProperty("limitBytes").GetInt64());
+
+        var outsider = await LetsChatWebApplicationFactory.PostJsonAsync(client, "/uploads/space-usage",
+            new { sessionToken = alice, serverId = 8 });
+        Assert.Equal(HttpStatusCode.Forbidden, outsider.StatusCode);
     }
 
     [Fact]

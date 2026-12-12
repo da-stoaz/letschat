@@ -25,6 +25,9 @@ public sealed class PendingUpload
 
     /// <summary>Frozen at request time so admin edits do not alter an in-flight session.</summary>
     public long PartSize { get; set; }
+
+    /// <summary>Space a channel attachment or icon is charged to; null outside spaces.</summary>
+    public long? ServerId { get; set; }
 }
 
 /// <summary>
@@ -64,6 +67,12 @@ public sealed class ConfirmedUpload
     /// <summary>Retained or reserved derived bytes, charged until deletion succeeds.</summary>
     public long VideoBytes { get; set; }
     public string? VideoManifest { get; set; }
+    /// <summary>
+    /// Space the object is charged to (channel attachments and icons). Null for
+    /// DMs, groups and avatars, and until <c>SpaceUsageBackfill</c> resolves an
+    /// object stored before spaces were tracked.
+    /// </summary>
+    public long? ServerId { get; set; }
 }
 
 public enum ThumbnailState

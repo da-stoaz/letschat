@@ -138,6 +138,11 @@ public sealed record UploadRequestPayload(
 
 public sealed record UploadQuotaRequest(SessionToken SessionToken);
 
+public sealed record SpaceStorageRequest(SessionToken SessionToken, ulong ServerId);
+
+/// <summary><c>LimitBytes</c> 0 = unlimited; <c>UsedBytes</c> null while the inventory loads.</summary>
+public sealed record SpaceStorageResponse(long? UsedBytes, long LimitBytes);
+
 public sealed record UploadQuotaResponse(
     string UtcDate,
     long DailyLimitBytes,

@@ -41,6 +41,8 @@ public sealed class SystemConfig
     public long DailyUploadQuotaMiB { get; set; } = 2048;
     public long UserStorageLimitMiB { get; set; }
     public long InstanceStorageLimitMiB { get; set; }
+    /// <summary>Stored files per space (channel attachments and icon); 0 = unlimited.</summary>
+    public long SpaceStorageLimitMiB { get; set; }
     /// <summary>Migration marker: unlike the stored limits, zero cannot signal an unseeded row.</summary>
     public bool UploadQuotaSettingsSeeded { get; set; } = true;
 

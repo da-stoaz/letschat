@@ -363,6 +363,12 @@ export async function authServiceUploadAbort(payload: UploadConfirmPayload): Pro
   await postJson<unknown, UploadConfirmPayload>('/uploads/abort', payload)
 }
 
+export type SpaceStorageResponse = { usedBytes: number | null; limitBytes: number }
+
+export async function authServiceSpaceStorage(payload: { sessionToken: AuthFrameworkToken; serverId: number }): Promise<SpaceStorageResponse> {
+  return postJson<SpaceStorageResponse, typeof payload>('/uploads/space-usage', payload)
+}
+
 export async function authServiceDownloadUrl(payload: DownloadUrlPayload): Promise<DownloadUrlResponse> {
   return postJson<DownloadUrlResponse, DownloadUrlPayload>('/uploads/download-url', payload)
 }

@@ -595,7 +595,13 @@ cross-restart resume and download resume are not implemented. Core API enforces:
 | Avatar / space icon | 10 MiB and `image/*` | enforced by core-api and mirrored in the client pickers |
 | Per-user upload rate | 2 GiB per UTC day initially | `DAILY_UPLOAD_QUOTA_MIB`, then `/admin/config`; charged bytes plus today's pending reservations |
 | Stored bytes per user | unlimited initially (`0`) | `USER_STORAGE_LIMIT_MIB`, then `/admin/config`; confirmed objects plus all pending reservations |
+| Stored bytes per space | unlimited (`0`) | `/admin/config` only; channel attachments posted by every member of the space, confirmed plus pending. DMs, groups, avatars and icons don't count. Owners see usage under Space settings |
 | Stored bytes per installation | unlimited initially (`0`) | `INSTANCE_STORAGE_LIMIT_MIB`, then `/admin/config`; all confirmed objects plus all pending reservations in this bucket |
+
+Files stored before 1.14 are charged to their space on core-api's first start
+(`Charged N existing channel file(s) to their space` in the log), through each
+uploader's own channel list; files from channels the uploader can no longer see
+stay uncharged.
 
 The five upload/quota `.env` values seed the PostgreSQL `SystemConfig` fields
 once. Later changes in `/admin/config` take effect for new requests immediately;

@@ -7,6 +7,7 @@ import {
   UserPlusIcon,
 } from 'lucide-react'
 import { ServerAccessSettings, type ServerAccessSettingsProps } from './ServerAccessSettings'
+import { SpaceStorageCard } from './SpaceStorageCard'
 import { formatMemberSince } from './helpers'
 import { serverInitials } from '../../layouts/app-layout/helpers'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
@@ -135,6 +136,7 @@ export function ServerTab({
         <div className="space-y-3">
           <ServerAccessSettings server={server} canEdit={canManageSpace} invitePolicySaving={invitePolicySaving} discoverySaving={discoverySaving}
             onUpdateInvitePolicy={onUpdateInvitePolicy} onUpdateDiscovery={onUpdateDiscovery} onUpdateTags={onUpdateTags} />
+          {canManageSpace ? <SpaceStorageCard serverId={server.id} /> : null}
         </div>
         </div>
       </div>

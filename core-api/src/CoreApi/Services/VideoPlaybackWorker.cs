@@ -153,18 +153,22 @@ public sealed class VideoPlaybackWorker(IServiceScopeFactory scopes, StorageServ
             : await db.SystemConfig.SingleAsync(ct);
         var current = await LockUploadAsync(db, key, ct);
         if (current is null) return false;
-        if ((settings.UserStorageLimitMiB > 0 || settings.InstanceStorageLimitMiB > 0) && !inventory.IsReady)
+        var spaceLimited = settings.SpaceStorageLimitMiB > 0 && current.ServerId is not null;
+        if ((settings.UserStorageLimitMiB > 0 || settings.InstanceStorageLimitMiB > 0 || spaceLimited) && !inventory.IsReady)
             throw new InvalidOperationException("Storage inventory is not ready.");
         const long mib = 1024 * 1024;
         var fitsUser = settings.UserStorageLimitMiB == 0
             || await StorageUsage.RetainedAndPendingAsync(db, current.Username, ct) + bytes <= settings.UserStorageLimitMiB * mib;
         var fitsInstance = settings.InstanceStorageLimitMiB == 0
             || await StorageUsage.RetainedAndPendingAsync(db, null, ct) + bytes <= settings.InstanceStorageLimitMiB * mib;
-        if (fitsUser && fitsInstance) current.VideoBytes = bytes;
+        var fitsSpace = !spaceLimited
+            || await StorageUsage.SpaceRetainedAndPendingAsync(db, current.ServerId!.Value, ct) + bytes <= settings.SpaceStorageLimitMiB * mib;
+        var fits = fitsUser && fitsInstance && fitsSpace;
+        if (fits) current.VideoBytes = bytes;
         else current.VideoState = ThumbnailState.Failed;
         await db.SaveChangesAsync(ct);
         if (tx is not null) await tx.CommitAsync(ct);
-        return fitsUser && fitsInstance;
+        return fits;
     }
 
     internal async Task<List<VideoRendition>> EncodeAsync(string input, string directory, CancellationToken ct)

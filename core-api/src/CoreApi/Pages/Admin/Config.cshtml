@@ -109,6 +109,11 @@
             <input class="input" type="number" min="0" id="uis" name="InstanceStorageLimitMiB" value="@Model.InstanceStorageLimitMiB">
             <div class="hint">0 means unlimited. This counts objects in this MinIO bucket, not free space on the underlying volume.</div>
         </div>
+        <div class="field">
+            <label for="uss">Stored files per space (MiB)</label>
+            <input class="input" type="number" min="0" id="uss" name="SpaceStorageLimitMiB" value="@Model.SpaceStorageLimitMiB">
+            <div class="hint">0 means unlimited. Counts files posted in a space's channels, by every member. DMs, groups and profile pictures don't count. Owners see their space's usage under Space settings.</div>
+        </div>
         @if (Model.InstanceStoredAndPendingBytes is { } usedBytes)
         {
             <p class="hint">Currently tracked across this installation: @((usedBytes / (1024.0 * 1024)).ToString("N1")) MiB, including pending uploads.</p>

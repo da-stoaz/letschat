@@ -24,6 +24,7 @@ public sealed class ConfigModel(
     [BindProperty] public long DailyUploadQuotaMiB { get; set; }
     [BindProperty] public long UserStorageLimitMiB { get; set; }
     [BindProperty] public long InstanceStorageLimitMiB { get; set; }
+    [BindProperty] public long SpaceStorageLimitMiB { get; set; }
     [BindProperty] public string SmtpHost { get; set; } = string.Empty;
     [BindProperty] public int SmtpPort { get; set; }
     [BindProperty] public string? SmtpUser { get; set; }
@@ -58,6 +59,7 @@ public sealed class ConfigModel(
         DailyUploadQuotaMiB = c.DailyUploadQuotaMiB;
         UserStorageLimitMiB = c.UserStorageLimitMiB;
         InstanceStorageLimitMiB = c.InstanceStorageLimitMiB;
+        SpaceStorageLimitMiB = c.SpaceStorageLimitMiB;
         SmtpHost = c.SmtpHost;
         SmtpPort = c.SmtpPort;
         SmtpUser = c.SmtpUser;
@@ -88,6 +90,12 @@ public sealed class ConfigModel(
             SmtpPasswordSet = !string.IsNullOrEmpty(configService.Current.SmtpPassword);
             return Page();
         }
+        if (SpaceStorageLimitMiB < 0)
+        {
+            Error = "Stored files per space cannot be negative.";
+            SmtpPasswordSet = !string.IsNullOrEmpty(configService.Current.SmtpPassword);
+            return Page();
+        }
         if (UploadLimits.ValidationError(UploadPartSizeMiB, UploadMaxFileSizeMiB,
             DailyUploadQuotaMiB, UserStorageLimitMiB, InstanceStorageLimitMiB) is { } uploadError)
         {
@@ -108,6 +116,7 @@ public sealed class ConfigModel(
             c.DailyUploadQuotaMiB = DailyUploadQuotaMiB;
             c.UserStorageLimitMiB = UserStorageLimitMiB;
             c.InstanceStorageLimitMiB = InstanceStorageLimitMiB;
+            c.SpaceStorageLimitMiB = SpaceStorageLimitMiB;
             c.SmtpHost = SmtpHost.Trim();
             c.SmtpPort = SmtpPort;
             c.SmtpUser = string.IsNullOrWhiteSpace(SmtpUser) ? null : SmtpUser.Trim();
