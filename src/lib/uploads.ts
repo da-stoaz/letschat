@@ -12,17 +12,59 @@ const DEFAULT_MIME_TYPE = 'application/octet-stream'
 // A part finishing within FAST_PART_MS earns one more part in flight, up to the max.
 const MAX_PARALLEL_PARTS = 4
 const FAST_PART_MS = 15_000
-const activeUploads = new WeakMap<File, {
-  scope: string
-  request: UploadRequestResponse
-  expiresAt: number
-  uploaded: boolean
-}>()
+type UploadSession = { scope: string; request: UploadRequestResponse; expiresAt: number }
+const activeUploads = new WeakMap<File, UploadSession & { uploaded: boolean }>()
+
+// A multipart session lives 2 h on the server and belongs to the account, so it
+// outlasts the app. Remembering it lets the same file, attached again after a
+// restart, continue from the parts already stored instead of starting over.
+const RESUMABLE_KEY = 'letschat.resumableUploads'
+
+function resumableKey(file: File, scope: string): string {
+  return JSON.stringify([scope, file.name, file.size, file.lastModified])
+}
+
+function readResumable(): Record<string, UploadSession> {
+  try {
+    const all = JSON.parse(localStorage.getItem(RESUMABLE_KEY) ?? '{}') as Record<string, UploadSession>
+    return Object.fromEntries(Object.entries(all).filter(([, session]) => session.expiresAt > Date.now()))
+  } catch {
+    return {}
+  }
+}
+
+function rememberResumable(key: string, session: UploadSession | null): void {
+  try {
+    const all = readResumable()
+    if (session) all[key] = session
+    else delete all[key]
+    localStorage.setItem(RESUMABLE_KEY, JSON.stringify(all))
+  } catch { /* No storage: the session still resumes until the app closes. */ }
+}
+
+/** A remembered session for this file, if the server still has it for this account. */
+async function restoreUpload(file: File, scope: string): Promise<(UploadSession & { uploaded: boolean }) | undefined> {
+  const key = resumableKey(file, scope)
+  const saved = readResumable()[key]
+  if (!saved) return undefined
+  try {
+    await withSessionTokenRetry((sessionToken) =>
+      authServiceUploadStatus({ sessionToken, uploadId: saved.request.uploadId }),
+    )
+    return { ...saved, uploaded: false }
+  } catch {
+    // Expired, confirmed elsewhere, or another account's: start a new one.
+    rememberResumable(key, null)
+    return undefined
+  }
+}
 
 /** Explicitly release a multipart reservation when a queued file is removed. */
 export async function cancelUpload(file: File): Promise<void> {
   const active = activeUploads.get(file)
   if (!active) return
+  // Forget it before any await, so a new session for the same file isn't erased.
+  rememberResumable(resumableKey(file, active.scope), null)
   try {
     await withSessionTokenRetry((sessionToken) =>
       authServiceUploadAbort({ sessionToken, uploadId: active.request.uploadId }),
@@ -263,6 +305,10 @@ export async function uploadSingleFile(
     active = undefined
   }
   if (!active) {
+    active = await restoreUpload(file, scopeKey)
+    if (active) activeUploads.set(file, active)
+  }
+  if (!active) {
     const request = await withSessionTokenRetry((sessionToken) =>
       authServiceUploadRequest({
         sessionToken,
@@ -274,7 +320,10 @@ export async function uploadSingleFile(
       }),
     )
     active = { scope: scopeKey, request, expiresAt: Date.now() + request.expiresIn * 1000 - 10_000, uploaded: false }
-    if (request.mode === 'multipart') activeUploads.set(file, active)
+    if (request.mode === 'multipart') {
+      activeUploads.set(file, active)
+      rememberResumable(resumableKey(file, scopeKey), { scope: scopeKey, request, expiresAt: active.expiresAt })
+    }
   }
   const request = active.request
 
@@ -311,6 +360,7 @@ export async function uploadSingleFile(
     }),
   )
   activeUploads.delete(file)
+  rememberResumable(resumableKey(file, scopeKey), null)
   onStage?.(file, 'done')
 
   return {

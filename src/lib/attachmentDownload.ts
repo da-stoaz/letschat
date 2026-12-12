@@ -1,6 +1,8 @@
 import { isDesktopTauriRuntime, tauriCommands } from './tauri'
 import { toast } from 'sonner'
 
+const MAX_DOWNLOAD_RETRIES = 6
+
 export type AttachmentDownloadOptions = {
   url: string
   fileName: string
@@ -38,40 +40,69 @@ async function downloadForWeb({
   onCancelReady?.(async () => {
     abortController.abort()
   })
+  const cancelled = (error: unknown) => abortController.signal.aborted || (error as Error | null)?.name === 'AbortError'
 
-  const response = await fetch(url, { signal: abortController.signal })
-  if (!response.ok) {
-    throw new Error(`Download failed (${response.status}).`)
-  }
-
-  const contentLengthHeader = response.headers.get('content-length')
-  const contentLength = contentLengthHeader ? Number(contentLengthHeader) : NaN
-  const totalBytes = Number.isFinite(contentLength) && contentLength > 0 ? contentLength : null
-
-  if (!response.body) {
-    const blob = await response.blob()
-    onProgress?.(1)
-    triggerBrowserDownload(blob, fileName)
-    return
-  }
-
-  const reader = response.body.getReader()
   const chunks: ArrayBuffer[] = []
   let receivedBytes = 0
+  let totalBytes: number | null = null
+  let failures = 0
 
+  // A dropped connection continues from the bytes already received (a Range
+  // request) instead of starting over, like the desktop download.
   while (true) {
-    const { done, value } = await reader.read()
-    if (done) break
-    if (!value) continue
-    const chunkBuffer = new ArrayBuffer(value.byteLength)
-    new Uint8Array(chunkBuffer).set(value)
-    chunks.push(chunkBuffer)
-    receivedBytes += value.byteLength
-    if (totalBytes) {
-      onProgress?.(Math.min(1, receivedBytes / totalBytes))
-    } else {
-      onProgress?.(null)
+    if (failures > MAX_DOWNLOAD_RETRIES) throw new Error('Download failed: the connection kept dropping.')
+    if (failures > 0) await new Promise((resolve) => setTimeout(resolve, 1000 * 2 ** Math.min(failures, 4)))
+    abortController.signal.throwIfAborted()
+
+    let response: Response
+    try {
+      response = await fetch(url, {
+        signal: abortController.signal,
+        headers: receivedBytes > 0 ? { Range: `bytes=${receivedBytes}-` } : undefined,
+      })
+    } catch (error) {
+      if (cancelled(error)) throw error
+      failures += 1
+      continue
     }
+    if (response.status !== 206 || receivedBytes === 0) {
+      if (!response.ok) throw new Error(`Download failed (${response.status}).`)
+      // A full body: the first request, or a server that ignored Range.
+      chunks.length = 0
+      receivedBytes = 0
+      const contentLength = Number(response.headers.get('content-length'))
+      totalBytes = Number.isFinite(contentLength) && contentLength > 0 ? contentLength : null
+    }
+    if (!response.body) {
+      chunks.push(await response.arrayBuffer())
+      break
+    }
+
+    const reader = response.body.getReader()
+    let dropped = false
+    while (true) {
+      let next: ReadableStreamReadResult<Uint8Array>
+      try {
+        next = await reader.read()
+      } catch (error) {
+        if (cancelled(error)) throw error
+        dropped = true
+        break
+      }
+      if (next.done) break
+      const chunkBuffer = new ArrayBuffer(next.value.byteLength)
+      new Uint8Array(chunkBuffer).set(next.value)
+      chunks.push(chunkBuffer)
+      receivedBytes += next.value.byteLength
+      failures = 0
+      onProgress?.(totalBytes ? Math.min(1, receivedBytes / totalBytes) : null)
+    }
+    // A body that ended early without an error also resumes.
+    if (totalBytes === null ? dropped : receivedBytes < totalBytes) {
+      failures += 1
+      continue
+    }
+    break
   }
 
   const blob = new Blob(chunks)

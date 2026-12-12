@@ -170,6 +170,57 @@ describe('multipart upload', () => {
     vi.restoreAllMocks()
   })
 
+  it('continues a remembered session when the same file is attached again after a restart', async () => {
+    FakeXHR.failures = 3 // no injected part=2 failures here
+    const stored = new Map<string, string>()
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: (key: string, value: string) => stored.set(key, value),
+    })
+    vi.mocked(authServiceUploadRequest).mockResolvedValue({
+      uploadId: 'upload-restart', uploadUrl: null, expiresIn: 7200,
+      mode: 'multipart', partSizeBytes: 5, partCount: 3,
+    })
+    vi.mocked(authServiceUploadStatus).mockRejectedValueOnce(new Error('offline'))
+    vi.mocked(authServiceUploadPartUrl).mockImplementation(async ({ partNumber }) => ({
+      url: `https://storage.test/part=${partNumber}`, expiresIn: 600,
+    }))
+    vi.mocked(authServiceUploadConfirm).mockResolvedValue({
+      storageKey: 'uploads/ch/1/me/big.bin', fileName: 'big.bin',
+      fileSize: 11, mimeType: 'application/octet-stream',
+    })
+    const scope = { kind: 'channel' as const, channelId: 1 }
+    const parts = ['hello world']
+    await expect(uploadSingleFile(new File(parts, 'big.bin', { lastModified: 1 }), scope)).rejects.toThrow('offline')
+
+    // After a restart the File is a new object; name, size and date match.
+    vi.mocked(authServiceUploadStatus).mockResolvedValue({ completedParts: [1, 2] })
+    await expect(uploadSingleFile(new File(parts, 'big.bin', { lastModified: 1 }), scope))
+      .resolves.toMatchObject({ fileSize: 11 })
+    expect(authServiceUploadRequest).toHaveBeenCalledTimes(1)
+    expect(FakeXHR.sent.map((sent) => sent.url)).toEqual(['https://storage.test/part=3'])
+    expect(JSON.parse(stored.get('letschat.resumableUploads')!)).toEqual({})
+
+    // A session the server no longer has starts over.
+    vi.mocked(authServiceUploadRequest).mockResolvedValue({
+      uploadId: 'upload-new', uploadUrl: null, expiresIn: 7200,
+      mode: 'multipart', partSizeBytes: 5, partCount: 3,
+    })
+    stored.set('letschat.resumableUploads', JSON.stringify({
+      [JSON.stringify([JSON.stringify(scope), 'big.bin', 11, 1])]: {
+        scope: JSON.stringify(scope), expiresAt: Date.now() + 60_000,
+        request: { uploadId: 'gone', uploadUrl: null, expiresIn: 7200, mode: 'multipart', partSizeBytes: 5, partCount: 3 },
+      },
+    }))
+    vi.mocked(authServiceUploadStatus).mockRejectedValueOnce(new Error('Upload ID not found'))
+    vi.mocked(authServiceUploadStatus).mockResolvedValue({ completedParts: [] })
+    await expect(uploadSingleFile(new File(parts, 'big.bin', { lastModified: 1 }), scope))
+      .resolves.toMatchObject({ fileSize: 11 })
+    expect(authServiceUploadRequest).toHaveBeenCalledTimes(2)
+    vi.unstubAllGlobals()
+    vi.stubGlobal('XMLHttpRequest', FakeXHR)
+  })
+
   it('marks a rejected upload request as failed', async () => {
     vi.mocked(authServiceUploadRequest).mockRejectedValue(new Error('Daily upload quota exceeded.'))
     const file = new File(['data'], 'test.bin')
