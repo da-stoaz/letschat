@@ -1,11 +1,15 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Trash2Icon } from 'lucide-react'
+import { ChevronDownIcon, FileIcon, MusicIcon, PlayIcon, Trash2Icon } from 'lucide-react'
 import { toast } from 'sonner'
 import { authServiceDeleteUpload, authServiceMyUploads, authServiceUploadQuota, type MyUpload } from '@/lib/authService'
 import { withSessionTokenRetry } from '@/lib/uploadSession'
 import { reducers } from '@/lib/spacetimedb'
-import { formatFileSize } from '@/features/chat/components/attachments/attachmentUtils'
+import { formatFileSize, getAttachmentKind, videoThumbnailKey } from '@/features/chat/components/attachments/attachmentUtils'
+import { useAttachmentResolver } from '@/features/chat/components/attachments/useAttachmentResolver'
+import { LazyImage } from '@/features/chat/components/attachments/LazyImage'
+import { MessageAttachmentList } from '@/features/chat/MessageAttachmentList'
+import type { ChatMessageAttachment } from '@/types/attachments'
 import { useChannelsStore } from '@/stores/channelsStore'
 import { useServersStore } from '@/stores/serversStore'
 import { useGroupStore } from '@/stores/groupStore'
@@ -34,21 +38,53 @@ function usePlaceLabel(storageKey: string): string {
   }
 }
 
-function FileRow({ file, onDelete }: { file: MyUpload; onDelete: (file: MyUpload) => void }) {
+const asAttachment = (file: MyUpload): ChatMessageAttachment =>
+  ({ storageKey: file.storageKey, fileName: file.fileName, fileSize: file.bytes, mimeType: file.mimeType })
+
+function Thumbnail({ file, url }: { file: MyUpload; url: string | null }) {
+  const [broken, setBroken] = useState(false)
+  const kind = getAttachmentKind(file.mimeType)
+  const Icon = kind === 'audio' ? MusicIcon : kind === 'video' ? PlayIcon : FileIcon
+  return (
+    <span className="relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted">
+      {url && !broken ? (
+        <>
+          <LazyImage src={url} alt="" className="absolute inset-0 size-full object-cover" onError={() => setBroken(true)} />
+          {kind === 'video' ? <PlayIcon aria-hidden="true" className="relative size-4 fill-white text-white drop-shadow" /> : null}
+        </>
+      ) : <Icon aria-hidden="true" className="size-4 text-muted-foreground" />}
+    </span>
+  )
+}
+
+function FileRow({ file, thumbnailUrl, onDelete }: { file: MyUpload; thumbnailUrl: string | null; onDelete: (file: MyUpload) => void }) {
+  const [open, setOpen] = useState(false)
   const place = usePlaceLabel(file.storageKey)
   const { kind } = filePlace(file.storageKey)
   const date = new Date(file.confirmedAt * 1000).toLocaleDateString()
   return (
-    <li className="flex items-center gap-3 py-2">
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm">{file.fileName}</p>
-        <p className="truncate text-xs text-muted-foreground">{formatFileSize(file.bytes)} · {place} · {date}</p>
+    <li className="py-1.5">
+      <div className="flex items-center gap-2">
+        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
+          className="flex min-w-0 flex-1 items-center gap-3 rounded-md p-1 text-left hover:bg-muted/40">
+          <Thumbnail file={file} url={thumbnailUrl} />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-sm">{file.fileName}</span>
+            <span className="block truncate text-xs text-muted-foreground">{formatFileSize(file.bytes)} · {place} · {date}</span>
+          </span>
+          <ChevronDownIcon aria-hidden="true" className={`size-4 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} />
+        </button>
+        {kind === 'avatar' || kind === 'icon' ? <span className="size-8 shrink-0" /> : (
+          <Button type="button" variant="ghost" size="icon-sm" aria-label={`Delete ${file.fileName}`} onClick={() => onDelete(file)}>
+            <Trash2Icon />
+          </Button>
+        )}
       </div>
-      {kind === 'avatar' || kind === 'icon' ? null : (
-        <Button type="button" variant="ghost" size="icon-sm" aria-label={`Delete ${file.fileName}`} onClick={() => onDelete(file)}>
-          <Trash2Icon />
-        </Button>
-      )}
+      {open ? (
+        <div className="mt-1.5 pl-14 pr-10">
+          <MessageAttachmentList messageKey="settings-storage" attachments={[asAttachment(file)]} />
+        </div>
+      ) : null}
     </li>
   )
 }
@@ -65,6 +101,16 @@ export function StorageTab() {
     queryKey: ['my-uploads'],
     queryFn: () => withSessionTokenRetry((sessionToken) => authServiceMyUploads({ sessionToken })),
   })
+  // Pictures and video posters, so a file is recognisable without opening it.
+  const media = useMemo(() => (files.data?.files ?? [])
+    .filter((file) => ['image', 'video'].includes(getAttachmentKind(file.mimeType)))
+    .map(asAttachment), [files.data])
+  const { getResolution } = useAttachmentResolver(media)
+  const thumbnailUrl = (file: MyUpload) => {
+    const kind = getAttachmentKind(file.mimeType)
+    if (kind === 'image') return getResolution(file.storageKey).url
+    return kind === 'video' ? getResolution(videoThumbnailKey(file.storageKey)).url : null
+  }
 
   const remove = async (file: MyUpload) => {
     // Off the messages first; core-api then deletes it only if nothing references it.
@@ -118,7 +164,7 @@ export function StorageTab() {
             : files.data.files.length === 0 ? <p className="text-sm text-muted-foreground">You haven't stored any files.</p>
             : (
               <ul className="divide-y divide-border/60">
-                {files.data.files.map((file) => <FileRow key={file.storageKey} file={file} onDelete={setDeleting} />)}
+                {files.data.files.map((file) => <FileRow key={file.storageKey} file={file} thumbnailUrl={thumbnailUrl(file)} onDelete={setDeleting} />)}
               </ul>
             )}
         </CardContent>
