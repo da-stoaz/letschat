@@ -9,6 +9,9 @@ import { useUserPresentation } from '../../hooks/useUserPresentation'
 import { userInitials } from './helpers'
 import { ClockIcon, MoreHorizontalIcon } from 'lucide-react'
 import type { ServerMemberWithUser } from '../../stores/membersStore'
+import { useSpaceRolesStore } from '../../stores/spaceRolesStore'
+import type { SpaceRole } from '../../types/domain'
+import { groupMembers, memberColor } from './memberGroups'
 
 interface MemberPanelProps {
   showHeader?: boolean
@@ -16,9 +19,9 @@ interface MemberPanelProps {
   selfIdentity: string | null
 }
 
-const ROLE_ORDER = ['Owner', 'Moderator', 'Member'] as const
+const NO_ROLES: SpaceRole[] = []
 
-function MemberRow({ member, selfIdentity }: { member: ServerMemberWithUser; selfIdentity: string | null }) {
+function MemberRow({ member, selfIdentity, color }: { member: ServerMemberWithUser; selfIdentity: string | null; color: string | null }) {
   const presentation = useUserPresentation(member.userIdentity)
   const displayName = member.user?.displayName || member.user?.username || presentation.displayName
   const username = member.user?.username || presentation.username
@@ -42,7 +45,7 @@ function MemberRow({ member, selfIdentity }: { member: ServerMemberWithUser; sel
       </div>
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5">
-          <p className="truncate text-sm">{displayName}</p>
+          <p className="truncate text-sm" style={color ? { color } : undefined}>{displayName}</p>
           <PresenceDot status={presentation.status} className="size-1.5" />
         </div>
         <p className="truncate text-[11px] text-muted-foreground">@{username}</p>
@@ -65,27 +68,10 @@ function MemberRow({ member, selfIdentity }: { member: ServerMemberWithUser; sel
 }
 
 export function MemberPanel({ showHeader = true, members, selfIdentity }: MemberPanelProps) {
-  const groupedMembers = useMemo(() => {
-    const groups: Record<(typeof ROLE_ORDER)[number], ServerMemberWithUser[]> = {
-      Owner: [],
-      Moderator: [],
-      Member: [],
-    }
-
-    for (const member of members) {
-      groups[member.role].push(member)
-    }
-
-    for (const role of ROLE_ORDER) {
-      groups[role].sort((left, right) => {
-        const leftName = left.user?.displayName || left.user?.username || left.userIdentity
-        const rightName = right.user?.displayName || right.user?.username || right.userIdentity
-        return leftName.localeCompare(rightName)
-      })
-    }
-
-    return groups
-  }, [members])
+  const serverId = members[0]?.serverId
+  const roles = useSpaceRolesStore((s) => (serverId === undefined ? NO_ROLES : s.rolesByServer[serverId] ?? NO_ROLES))
+  const heldByMember = useSpaceRolesStore((s) => (serverId === undefined ? undefined : s.memberRoleIds[serverId]))
+  const groups = useMemo(() => groupMembers(members, roles, heldByMember), [members, roles, heldByMember])
 
   return (
     <aside className="h-full rounded-xl border border-border/70 bg-card/70 p-3">
@@ -96,22 +82,21 @@ export function MemberPanel({ showHeader = true, members, selfIdentity }: Member
 
       <ScrollArea className={showHeader ? 'h-[calc(100%-2rem)] pr-1' : 'h-full pr-1'}>
         <div className="space-y-4">
-          {ROLE_ORDER.map((role) => {
-            const roleMembers = groupedMembers[role]
-            if (roleMembers.length === 0) return null
-            return (
-              <section key={role} className="space-y-1.5">
-                <p className="px-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{role}s</p>
-                {roleMembers.map((member) => (
-                  <MemberRow
-                    key={`${member.serverId}:${member.userIdentity}`}
-                    member={member}
-                    selfIdentity={selfIdentity}
-                  />
-                ))}
-              </section>
-            )
-          })}
+          {groups.map((group) => (
+            <section key={group.key} className="space-y-1.5">
+              <p className="truncate px-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                {group.label} — {group.members.length}
+              </p>
+              {group.members.map((member) => (
+                <MemberRow
+                  key={`${member.serverId}:${member.userIdentity}`}
+                  member={member}
+                  selfIdentity={selfIdentity}
+                  color={memberColor(member, roles, heldByMember)}
+                />
+              ))}
+            </section>
+          ))}
         </div>
       </ScrollArea>
     </aside>
