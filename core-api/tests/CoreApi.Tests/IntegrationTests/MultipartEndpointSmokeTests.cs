@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text;
 using System.Text.Json;
 using Amazon.Runtime;
 using Amazon.S3;
@@ -28,8 +29,11 @@ public sealed class MultipartEndpointSmokeTests
             AuthenticationRegion = "us-east-1",
             UseHttp = endpoint.StartsWith("http://", StringComparison.OrdinalIgnoreCase),
         });
+        // Channel uploads look up the channel's space in the uploader's view.
+        using var spacetime = new ChannelOneStub();
         using var factory = new LetsChatWebApplicationFactory
         {
+            SpacetimeTransport = spacetime,
             MinioEndpoint = endpoint,
             MinioBucket = bucket,
             MinioAccessKey = accessKey,
@@ -212,6 +216,21 @@ public sealed class MultipartEndpointSmokeTests
             foreach (var item in objects.S3Objects ?? [])
                 await admin.DeleteObjectAsync(bucket, item.Key);
             await admin.DeleteBucketAsync(bucket);
+        }
+    }
+
+    /// <summary>SpacetimeDB stand-in: channel 1 is visible and belongs to space 1.</summary>
+    private sealed class ChannelOneStub : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var sql = request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken);
+            var rows = sql.Contains("my_channels WHERE id = 1") ? "[[1]]" : "[]";
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent($"[{{\"rows\":{rows}}}]", Encoding.UTF8, "application/json"),
+            };
         }
     }
 }
