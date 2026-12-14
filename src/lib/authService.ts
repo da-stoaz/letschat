@@ -363,6 +363,38 @@ export async function authServiceUploadAbort(payload: UploadConfirmPayload): Pro
   await postJson<unknown, UploadConfirmPayload>('/uploads/abort', payload)
 }
 
+export type UploadQuotaResponse = {
+  utcDate: string
+  dailyLimitBytes: number
+  dailyChargedBytes: number
+  dailyReservedBytes: number
+  userStoredLimitBytes: number
+  /** Null while core-api is still counting stored files. */
+  userStoredAndPendingBytes: number | null
+  instanceStoredLimitBytes: number
+}
+
+export async function authServiceUploadQuota(payload: { sessionToken: AuthFrameworkToken }): Promise<UploadQuotaResponse> {
+  return postJson<UploadQuotaResponse, typeof payload>('/uploads/quota', payload)
+}
+
+/** `bytes` includes a video's playback copy. */
+export type MyUpload = { storageKey: string; fileName: string; bytes: number; mimeType: string; confirmedAt: number }
+
+export async function authServiceMyUploads(payload: { sessionToken: AuthFrameworkToken }): Promise<{ files: MyUpload[] }> {
+  return postJson<{ files: MyUpload[] }, typeof payload>('/uploads/mine', payload)
+}
+
+export async function authServiceDeleteUpload(payload: { sessionToken: AuthFrameworkToken; storageKey: string }): Promise<void> {
+  await postJson<unknown, typeof payload>('/uploads/delete', payload)
+}
+
+export type SpaceStorageResponse = { usedBytes: number | null; limitBytes: number }
+
+export async function authServiceSpaceStorage(payload: { sessionToken: AuthFrameworkToken; serverId: number }): Promise<SpaceStorageResponse> {
+  return postJson<SpaceStorageResponse, typeof payload>('/uploads/space-usage', payload)
+}
+
 export async function authServiceDownloadUrl(payload: DownloadUrlPayload): Promise<DownloadUrlResponse> {
   return postJson<DownloadUrlResponse, DownloadUrlPayload>('/uploads/download-url', payload)
 }

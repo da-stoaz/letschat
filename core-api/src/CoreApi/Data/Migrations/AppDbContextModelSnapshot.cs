@@ -17,7 +17,7 @@ namespace CoreApi.Data.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.12")
+                .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -179,6 +179,9 @@ namespace CoreApi.Data.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)");
 
+                    b.Property<long?>("ServerId")
+                        .HasColumnType("bigint");
+
                     b.Property<int>("ThumbnailAttempts")
                         .HasColumnType("integer");
 
@@ -209,6 +212,8 @@ namespace CoreApi.Data.Migrations
                     b.HasKey("StorageKey");
 
                     b.HasIndex("ConfirmedAt");
+
+                    b.HasIndex("ServerId");
 
                     b.HasIndex("UploadId")
                         .IsUnique()
@@ -251,6 +256,9 @@ namespace CoreApi.Data.Migrations
                         .HasMaxLength(10)
                         .HasColumnType("character varying(10)");
 
+                    b.Property<long?>("ServerId")
+                        .HasColumnType("bigint");
+
                     b.Property<string>("StorageKey")
                         .IsRequired()
                         .HasColumnType("text");
@@ -262,6 +270,8 @@ namespace CoreApi.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("ExpiresAt");
+
+                    b.HasIndex("ServerId");
 
                     b.HasIndex("Username");
 
@@ -317,6 +327,9 @@ namespace CoreApi.Data.Migrations
 
                     b.Property<string>("SmtpUser")
                         .HasColumnType("text");
+
+                    b.Property<long>("SpaceStorageLimitMiB")
+                        .HasColumnType("bigint");
 
                     b.Property<DateTime>("UpdatedAtUtc")
                         .HasColumnType("timestamp with time zone");

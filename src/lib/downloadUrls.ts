@@ -7,6 +7,7 @@ import { withSessionTokenRetry } from './uploadSession'
 
 const DOWNLOAD_CACHE_EARLY_REFRESH_MS = 30_000
 const BATCH_ENDPOINT_RECHECK_MS = 60_000
+const MAX_BATCH_KEYS = 128
 
 type DownloadCacheEntry = {
   url: string
@@ -58,13 +59,16 @@ async function requestDownloadUrlBatch(storageKeys: string[]): Promise<Map<strin
 
   if (canProbeBatchEndpoint(nowMs)) {
     try {
-      const batchResponse = await withSessionTokenRetry((sessionToken) =>
-        authServiceDownloadUrls({ sessionToken, storageKeys: uniqueKeys }),
-      )
+      // core-api signs at most MAX_BATCH_KEYS per request (UploadEndpoints.MaxBatchKeys).
+      const chunks = Array.from({ length: Math.ceil(uniqueKeys.length / MAX_BATCH_KEYS) },
+        (_, index) => uniqueKeys.slice(index * MAX_BATCH_KEYS, (index + 1) * MAX_BATCH_KEYS))
+      const responses = await Promise.all(chunks.map((chunk) => withSessionTokenRetry((sessionToken) =>
+        authServiceDownloadUrls({ sessionToken, storageKeys: chunk }),
+      )))
       batchEndpointStatus = 'available'
       batchEndpointUnavailableUntilMs = 0
 
-      for (const item of batchResponse.items) {
+      for (const item of responses.flatMap((response) => response.items)) {
         entriesByKey.set(item.storageKey, toDownloadCacheEntry(item))
       }
     } catch (error) {

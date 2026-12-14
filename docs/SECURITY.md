@@ -130,6 +130,15 @@ URLs:
   an admin independently of optional per-user and installation stored limits;
 - upload requests reserve the declared bytes under a PostgreSQL config-row
   lock, preventing concurrent users from overbooking the installation limit;
+- a channel upload is charged to that channel's space, resolved from the
+  uploader's own `my_channels` view; a channel they cannot see is refused (its
+  key could never be attached anyway), so the optional per-space limit cannot
+  be dodged. Usage is shown only to members of the space;
+- a user deletes their own file in two steps: `remove_my_attachment` takes it
+  off messages only they sent (avatars and icons are refused), then
+  `/uploads/delete` deletes it only if the collector's
+  `claim_unreferenced_storage` claims it, so a file still attached anywhere is
+  never deleted;
 - the exact `Content-Length` is signed for a single PUT or each multipart part,
   and signed upload URLs expire after ten minutes;
   multipart completion checks every part and HEAD-verifies the assembled size;

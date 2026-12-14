@@ -1,4 +1,6 @@
+using System.Text.Json;
 using CoreApi.Data;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 namespace CoreApi.Services;
@@ -21,6 +23,7 @@ public sealed class PendingUploadSweeper(
     private const int BatchSize = 500;
     private bool _inventoryImported;
     private bool _initFenceSettled;
+    private bool _spacesBackfilled;
     // Keyset cursor over ConfirmedUploads. Referenced objects keep their rows
     // forever, so always taking the oldest batch would re-check the same live
     // objects and never reach newer orphans once more than BatchSize exist.
@@ -111,6 +114,10 @@ public sealed class PendingUploadSweeper(
             _inventoryImported = true;
             inventory.MarkReady();
         }
+        if (!_spacesBackfilled)
+        {
+            _spacesBackfilled = await BackfillSpacesAsync(db, ct);
+        }
         if (!_initFenceSettled)
         {
             var oldest = await db.ConfirmedUploads.MinAsync(upload => (long?)upload.ConfirmedAt, ct);
@@ -157,29 +164,7 @@ public sealed class PendingUploadSweeper(
         {
             try
             {
-                db.ChangeTracker.Clear();
-                await using var deletion = db.Database.IsRelational()
-                    ? await db.Database.BeginTransactionAsync(ct) : null;
-                var current = await VideoPlaybackWorker.LockUploadAsync(db, upload.StorageKey, ct);
-                if (current is null || current.ConfirmedAt >= cutoff) continue;
-                await storage.DeleteObjectAsync(upload.StorageKey);
-                await storage.DeleteObjectAsync(upload.StorageKey + VideoThumbnailWorker.KeySuffix);
-                await storage.DeleteVideoPlaybackAsync(upload.StorageKey, ct);
-                if (db.Database.IsRelational())
-                {
-                    swept += await db.ConfirmedUploads
-                        .Where(row => row.StorageKey == upload.StorageKey && row.ConfirmedAt < cutoff)
-                        .ExecuteDeleteAsync(ct);
-                }
-                else
-                {
-                    if (current is not null && current.ConfirmedAt < cutoff)
-                    {
-                        db.ConfirmedUploads.Remove(current);
-                        swept += await db.SaveChangesAsync(ct);
-                    }
-                }
-                if (deletion is not null) await deletion.CommitAsync(ct);
+                swept += await DeleteClaimedAsync(db, storage, upload.StorageKey, cutoff, ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
@@ -197,6 +182,84 @@ public sealed class PendingUploadSweeper(
         {
             logger.LogInformation("Removed {Count} unreferenced confirmed object(s) from storage.", swept);
         }
+    }
+
+    /// <summary>
+    /// Deletes a key <c>claim_unreferenced_storage</c> claimed: the object, its
+    /// poster frame and playback copy, then its row. Only a row confirmed before
+    /// <paramref name="confirmedBefore"/> goes, so the collector never takes an
+    /// upload still within its grace period. Returns the rows deleted.
+    /// </summary>
+    internal static async Task<int> DeleteClaimedAsync(
+        AppDbContext db, StorageService storage, string storageKey, long confirmedBefore, CancellationToken ct)
+    {
+        db.ChangeTracker.Clear();
+        await using var deletion = db.Database.IsRelational()
+            ? await db.Database.BeginTransactionAsync(ct) : null;
+        var current = await VideoPlaybackWorker.LockUploadAsync(db, storageKey, ct);
+        if (current is null || current.ConfirmedAt >= confirmedBefore) return 0;
+        await storage.DeleteObjectAsync(storageKey);
+        await storage.DeleteObjectAsync(storageKey + VideoThumbnailWorker.KeySuffix);
+        await storage.DeleteVideoPlaybackAsync(storageKey, ct);
+        int deleted;
+        if (db.Database.IsRelational())
+        {
+            deleted = await db.ConfirmedUploads
+                .Where(row => row.StorageKey == storageKey && row.ConfirmedAt < confirmedBefore)
+                .ExecuteDeleteAsync(ct);
+        }
+        else
+        {
+            db.ConfirmedUploads.Remove(current);
+            deleted = await db.SaveChangesAsync(ct);
+        }
+        if (deletion is not null) await deletion.CommitAsync(ct);
+        return deleted;
+    }
+
+    /// <summary>
+    /// Charges channel attachments stored before uploads recorded their space
+    /// (and objects adopted from the bucket) to that space, so per-space usage
+    /// includes them. Each uploader's own channel view maps channel to space;
+    /// files from channels the uploader can no longer see stay uncharged.
+    /// Returns false to retry on the next sweep when SpacetimeDB is unreachable.
+    /// </summary>
+    private async Task<bool> BackfillSpacesAsync(AppDbContext db, CancellationToken ct)
+    {
+        var rows = await db.ConfirmedUploads
+            .Where(row => row.ServerId == null && row.StorageKey.StartsWith("uploads/ch/"))
+            .ToListAsync(ct);
+        if (rows.Count == 0) return true;
+
+        await using var scope = scopes.CreateAsyncScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var charged = 0;
+        foreach (var byUploader in rows.GroupBy(row => row.Username))
+        {
+            var account = await users.FindByNameAsync(byUploader.Key);
+            if (account is null) continue;
+            var channels = await spacetime.QueryAsUserAsync(
+                account.Id, "SELECT id, server_id FROM my_channels", "space usage backfill", ct);
+            if (channels is null) return false;
+            var spaceOf = channels
+                .Where(row => row is [{ ValueKind: JsonValueKind.Number }, { ValueKind: JsonValueKind.Number }])
+                .ToDictionary(row => row[0].GetUInt64(), row => row[1].GetInt64());
+            foreach (var row in byUploader)
+            {
+                if (StorageKey.TryParse(row.StorageKey) is { Scope: StorageScope.Channel } key
+                    && spaceOf.TryGetValue(key.Id, out var serverId))
+                {
+                    row.ServerId = serverId;
+                    charged++;
+                }
+            }
+        }
+        await db.SaveChangesAsync(ct);
+        if (charged > 0)
+        {
+            logger.LogInformation("Charged {Count} existing channel file(s) to their space.", charged);
+        }
+        return true;
     }
 
     private async Task ImportExistingObjectsAsync(AppDbContext db, CancellationToken ct)

@@ -55,6 +55,7 @@ Vitest projects and therefore also requires SpacetimeDB.
 | Archive rebuild | worker-only restore boundary and collision-free post-rebuild ids |
 | Social lookup | server-side friend lookup and invalid/self targets |
 | Rate limits | per-account message burst, refused calls store nothing |
+| Removing a file | only the sender takes it off; text and other files stay; avatars refused |
 
 ## Extend
 

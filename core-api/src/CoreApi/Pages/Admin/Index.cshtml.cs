@@ -31,6 +31,9 @@ public sealed class IndexModel(
     public decimal StoragePercent => Settings.InstanceStorageLimitMiB > 0
         ? (StoredBytes + (decimal)ReservedBytes) / (Settings.InstanceStorageLimitMiB * 1048576m) * 100 : 0;
 
+    /// <summary>A MiB limit from <see cref="SystemConfig"/>, where 0 means none.</summary>
+    public static string Limit(long mib) => mib > 0 ? Bytes(mib * 1048576) : "Unlimited";
+
     public static string Bytes(long bytes) => bytes switch
     {
         >= 1073741824 => $"{bytes / 1073741824d:0.#} GiB",

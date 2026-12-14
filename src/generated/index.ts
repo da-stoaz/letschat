@@ -108,6 +108,7 @@ import RekeyIdentitiesReducer from "./rekey_identities_reducer";
 import ReleaseStorageInitFenceReducer from "./release_storage_init_fence_reducer";
 import RemoveFriendReducer from "./remove_friend_reducer";
 import RemoveGroupMemberReducer from "./remove_group_member_reducer";
+import RemoveMyAttachmentReducer from "./remove_my_attachment_reducer";
 import RemoveTimeoutReducer from "./remove_timeout_reducer";
 import RenameGroupReducer from "./rename_group_reducer";
 import RenameServerReducer from "./rename_server_reducer";
@@ -661,6 +662,7 @@ const reducersSchema = __reducers(
   __reducerSchema("release_storage_init_fence", ReleaseStorageInitFenceReducer),
   __reducerSchema("remove_friend", RemoveFriendReducer),
   __reducerSchema("remove_group_member", RemoveGroupMemberReducer),
+  __reducerSchema("remove_my_attachment", RemoveMyAttachmentReducer),
   __reducerSchema("remove_timeout", RemoveTimeoutReducer),
   __reducerSchema("rename_group", RenameGroupReducer),
   __reducerSchema("rename_server", RenameServerReducer),

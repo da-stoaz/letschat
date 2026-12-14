@@ -4,6 +4,7 @@ import { Track } from 'livekit-client'
 import { AWAY_AFTER_MS, type UserPresenceStatus } from '../hooks/useUserPresentation'
 import { useChannelsStore } from '../stores/channelsStore'
 import { useConnectionStore } from '../stores/connectionStore'
+import { StorageWarningBanner } from '../features/app/StorageWarningBanner'
 import { useDmStore } from '../stores/dmStore'
 import { useGroupStore } from '../stores/groupStore'
 import { useFriendsStore } from '../stores/friendsStore'
@@ -679,6 +680,7 @@ export function AppLayout() {
         style={{ ['--channel-bar-width' as string]: `${displayedChannelWidth}px` }}
       >
         {isMobile && (isSettingsPage || isDiscoverPage || isServerManagePage) ? <div className="shrink-0 border-b"><CompactBack /></div> : null}
+        <StorageWarningBanner serverId={activeServerId} />
         <div
           className={cn(
             'grid min-h-0 flex-1 grid-rows-1 gap-1.5 overflow-hidden',

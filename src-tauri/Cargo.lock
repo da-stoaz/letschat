@@ -2133,7 +2133,7 @@ dependencies = [
 
 [[package]]
 name = "letschat_tauri"
-version = "1.13.0"
+version = "1.14.0"
 dependencies = [
  "futures-util",
  "reqwest",
@@ -2148,6 +2148,7 @@ dependencies = [
  "tauri-plugin-opener",
  "tauri-plugin-single-instance",
  "tauri-plugin-updater",
+ "tokio",
  "webview2-com",
  "windows-core",
 ]

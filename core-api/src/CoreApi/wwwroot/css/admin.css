@@ -299,3 +299,8 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 @media (prefers-contrast: more) {
   :root { --border: #667085; --muted: #344054; }
 }
+
+/* Configuration: jump links, and the section a dashboard link pointed at. */
+.config-nav { display: flex; flex-wrap: wrap; gap: 0.375rem 1rem; margin: 0 0 1.25rem; font-size: 0.875rem; }
+.card[id] { scroll-margin-top: 1.25rem; }
+.card:target { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent); }

@@ -1,4 +1,5 @@
 mod archive;
+mod attachments;
 mod channels;
 mod direct_messages;
 mod dm_voice;

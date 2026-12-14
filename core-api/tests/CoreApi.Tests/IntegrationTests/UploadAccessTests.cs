@@ -270,7 +270,8 @@ public sealed class UploadAccessTests
     [InlineData("group", "uploads/grp/4/alice/")]
     public async Task Request_Writes_The_Scope_Into_The_Key(string kind, string prefix)
     {
-        using var factory = new LetsChatWebApplicationFactory();
+        using var spacetime = new SqlStub { Respond = sql => sql.Contains("my_channels WHERE id = 5") ? "[[3]]" : "[]" };
+        using var factory = new LetsChatWebApplicationFactory { SpacetimeTransport = spacetime };
         var client = factory.CreateClient();
         var (alice, _) = await RegisterAsync(client, "alice");
 
@@ -315,7 +316,8 @@ public sealed class UploadAccessTests
     [Fact]
     public async Task Pending_Uploads_Reserve_The_Daily_Quota_Without_Confirm()
     {
-        using var factory = new LetsChatWebApplicationFactory();
+        using var spacetime = new SqlStub { Respond = sql => sql.Contains("my_channels WHERE id = 1") ? "[[1]]" : "[]" };
+        using var factory = new LetsChatWebApplicationFactory { SpacetimeTransport = spacetime };
         var client = factory.CreateClient();
         var (alice, _) = await RegisterAsync(client, "quotauser");
 
@@ -415,6 +417,184 @@ public sealed class UploadAccessTests
         db.ConfirmedUploads.Remove(db.ConfirmedUploads.Single());
         await db.SaveChangesAsync();
         Assert.Equal(HttpStatusCode.OK, (await Request(bob, 2, "bob-after-cleanup.bin")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Space_Limit_Counts_Every_Members_Channel_Files_But_Not_Dms()
+    {
+        // Channels 1 and 2 are in space 7, channel 3 in space 8; channel 9 is hidden.
+        using var spacetime = new SqlStub
+        {
+            Respond = sql => sql switch
+            {
+                _ when sql.Contains("my_channels WHERE id = 1") || sql.Contains("my_channels WHERE id = 2") => "[[7]]",
+                _ when sql.Contains("my_channels WHERE id = 3") => "[[8]]",
+                _ when sql.Contains("my_server_members WHERE server_id = 7") => "[[7]]",
+                _ => "[]",
+            },
+        };
+        using var factory = new LetsChatWebApplicationFactory { SpacetimeTransport = spacetime };
+        var client = factory.CreateClient();
+        var (alice, _) = await RegisterAsync(client, "spacealice");
+        var (bob, _) = await RegisterAsync(client, "spacebob");
+        factory.Services.GetRequiredService<StorageInventoryState>().MarkReady();
+        await factory.Services.GetRequiredService<SystemConfigService>()
+            .UpdateAsync(row => row.SpaceStorageLimitMiB = 10);
+
+        Task<HttpResponseMessage> Request(JsonElement token, int mib, object scope) =>
+            LetsChatWebApplicationFactory.PostJsonAsync(client, "/uploads/request", new
+            {
+                sessionToken = token,
+                fileName = "file.bin",
+                fileSize = mib * UploadLimits.MiB,
+                mimeType = "application/octet-stream",
+                scope,
+            });
+
+        Assert.Equal(HttpStatusCode.OK, (await Request(alice, 6, new { kind = "channel", channelId = 1 })).StatusCode);
+        var full = await Request(bob, 5, new { kind = "channel", channelId = 2 });
+        Assert.Equal(HttpStatusCode.BadRequest, full.StatusCode);
+        Assert.Contains("storage is full: 4 MiB remaining", await full.Content.ReadAsStringAsync());
+        // Another space, a DM and the bare legacy shape are not charged to space 7.
+        Assert.Equal(HttpStatusCode.OK, (await Request(bob, 5, new { kind = "channel", channelId = 3 })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Request(bob, 5, new { kind = "dm", partner = "spacealice" })).StatusCode);
+        // A channel the uploader cannot see is refused, not left uncharged.
+        var hidden = await Request(bob, 1, new { kind = "channel", channelId = 9 });
+        Assert.Equal(HttpStatusCode.BadRequest, hidden.StatusCode);
+
+        var usage = await LetsChatWebApplicationFactory.PostJsonAsync(client, "/uploads/space-usage",
+            new { sessionToken = alice, serverId = 7 });
+        Assert.Equal(HttpStatusCode.OK, usage.StatusCode);
+        using var doc = JsonDocument.Parse(await usage.Content.ReadAsStringAsync());
+        Assert.Equal(6 * UploadLimits.MiB, doc.RootElement.GetProperty("usedBytes").GetInt64());
+        Assert.Equal(10 * UploadLimits.MiB, doc.RootElement.GetProperty("limitBytes").GetInt64());
+
+        var outsider = await LetsChatWebApplicationFactory.PostJsonAsync(client, "/uploads/space-usage",
+            new { sessionToken = alice, serverId = 8 });
+        Assert.Equal(HttpStatusCode.Forbidden, outsider.StatusCode);
+    }
+
+    private static ConfirmedUpload StoredFile(string username, string key, long bytes, long videoBytes = 0) => new()
+    {
+        StorageKey = key,
+        Username = username,
+        FileName = key.Split('/')[^1],
+        FileSize = bytes,
+        VideoBytes = videoBytes,
+        MimeType = "application/octet-stream",
+        ConfirmedAt = 1_000,
+    };
+
+    private static Task<HttpResponseMessage> DeleteFileAsync(HttpClient client, JsonElement token, string storageKey) =>
+        LetsChatWebApplicationFactory.PostJsonAsync(client, "/uploads/delete", new { sessionToken = token, storageKey });
+
+    [Fact]
+    public async Task My_Files_Lists_The_Callers_Largest_First_And_Delete_Refuses_What_Is_Still_In_Use()
+    {
+        const string small = "uploads/ch/1/filesalice/small.bin";
+        const string video = "uploads/dm/filesalice/filesbob/clip.mp4";
+        const string bobs = "uploads/ch/1/filesbob/theirs.bin";
+        const string sentinel = "__letschat_cleanup_authorized__";
+        using var spacetime = new SqlStub();
+        using var factory = new LetsChatWebApplicationFactory { SpacetimeTransport = spacetime };
+        var client = factory.CreateClient();
+        var (alice, _) = await RegisterAsync(client, "filesalice");
+        await RegisterAsync(client, "filesbob");
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.ConfirmedUploads.AddRange(
+                StoredFile("filesalice", small, UploadLimits.MiB),
+                StoredFile("filesalice", video, 2 * UploadLimits.MiB, videoBytes: UploadLimits.MiB),
+                StoredFile("filesbob", bobs, 9 * UploadLimits.MiB));
+            await db.SaveChangesAsync();
+        }
+
+        var mine = await LetsChatWebApplicationFactory.PostJsonAsync(client, "/uploads/mine", new { sessionToken = alice });
+        Assert.Equal(HttpStatusCode.OK, mine.StatusCode);
+        using (var doc = JsonDocument.Parse(await mine.Content.ReadAsStringAsync()))
+        {
+            var files = doc.RootElement.GetProperty("files").EnumerateArray().ToList();
+            Assert.Equal([video, small], files.Select(file => file.GetProperty("storageKey").GetString()));
+            // The playback copy counts towards the file.
+            Assert.Equal(3 * UploadLimits.MiB, files[0].GetProperty("bytes").GetInt64());
+        }
+
+        // Someone else's file is not the caller's to delete.
+        Assert.Equal(HttpStatusCode.BadRequest, (await DeleteFileAsync(client, alice, bobs)).StatusCode);
+        // Still referenced: the claim view answers with only its sentinel.
+        spacetime.Respond = _ => $"[[\"{sentinel}\"]]";
+        Assert.Equal(HttpStatusCode.Conflict, (await DeleteFileAsync(client, alice, small)).StatusCode);
+        // No sentinel: the module's answer is unknown, so nothing is deleted.
+        spacetime.Respond = _ => "[]";
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await DeleteFileAsync(client, alice, small)).StatusCode);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            Assert.Equal(3, db.ConfirmedUploads.Count());
+        }
+    }
+
+    [Fact]
+    public async Task Delete_Removes_An_Unreferenced_File_And_Its_Row_Now()
+    {
+        var endpoint = Environment.GetEnvironmentVariable("LETSCHAT_TEST_MINIO_ENDPOINT");
+        if (string.IsNullOrEmpty(endpoint)) return;
+        var accessKey = Environment.GetEnvironmentVariable("LETSCHAT_TEST_MINIO_ACCESS_KEY") ?? "minioadmin";
+        var secretKey = Environment.GetEnvironmentVariable("LETSCHAT_TEST_MINIO_SECRET_KEY") ?? "minioadmin";
+        const string key = "uploads/ch/1/deletealice/old.bin";
+        var bucket = $"letschat-delete-test-{Guid.NewGuid():N}";
+        using var admin = new Amazon.S3.AmazonS3Client(
+            new Amazon.Runtime.BasicAWSCredentials(accessKey, secretKey),
+            new Amazon.S3.AmazonS3Config
+            {
+                ServiceURL = endpoint,
+                ForcePathStyle = true,
+                AuthenticationRegion = "us-east-1",
+                UseHttp = endpoint.StartsWith("http://", StringComparison.OrdinalIgnoreCase),
+            });
+        await admin.PutBucketAsync(bucket);
+        try
+        {
+            using var spacetime = new SqlStub
+            {
+                Respond = _ => $"[[\"{SpacetimeClient.StorageCleanupAuthorizationSentinel}\"],[\"{key}\"]]",
+            };
+            using var factory = new LetsChatWebApplicationFactory
+            {
+                MinioEndpoint = endpoint, MinioBucket = bucket, MinioAccessKey = accessKey, MinioSecretKey = secretKey,
+                SpacetimeTransport = spacetime,
+            };
+            var client = factory.CreateClient();
+            var (alice, _) = await RegisterAsync(client, "deletealice");
+            // The sweeper adopts bucket objects once at startup; add ours after it.
+            var inventory = factory.Services.GetRequiredService<StorageInventoryState>();
+            for (var i = 0; i < 100 && !inventory.IsReady; i++) await Task.Delay(100);
+            Assert.True(inventory.IsReady);
+            await admin.PutObjectAsync(new Amazon.S3.Model.PutObjectRequest { BucketName = bucket, Key = key, ContentBody = "x" });
+            using (var scope = factory.Services.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+                db.ConfirmedUploads.Add(StoredFile("deletealice", key, 1));
+                await db.SaveChangesAsync();
+            }
+
+            Assert.Equal(HttpStatusCode.NoContent, (await DeleteFileAsync(client, alice, key)).StatusCode);
+
+            using (var scope = factory.Services.CreateScope())
+            {
+                Assert.Empty(scope.ServiceProvider.GetRequiredService<AppDbContext>().ConfirmedUploads);
+            }
+            var left = await admin.ListObjectsV2Async(new Amazon.S3.Model.ListObjectsV2Request { BucketName = bucket });
+            Assert.Empty(left.S3Objects ?? []);
+        }
+        finally
+        {
+            // Empty it first, so a failed assertion above is what gets reported.
+            var objects = await admin.ListObjectsV2Async(new Amazon.S3.Model.ListObjectsV2Request { BucketName = bucket });
+            foreach (var item in objects.S3Objects ?? []) await admin.DeleteObjectAsync(bucket, item.Key);
+            await admin.DeleteBucketAsync(bucket);
+        }
     }
 
     [Fact]

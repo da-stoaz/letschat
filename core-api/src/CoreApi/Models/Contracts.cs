@@ -138,6 +138,18 @@ public sealed record UploadRequestPayload(
 
 public sealed record UploadQuotaRequest(SessionToken SessionToken);
 
+public sealed record SpaceStorageRequest(SessionToken SessionToken, ulong ServerId);
+
+/// <summary><c>LimitBytes</c> 0 = unlimited; <c>UsedBytes</c> null while the inventory loads.</summary>
+public sealed record SpaceStorageResponse(long? UsedBytes, long LimitBytes);
+
+/// <summary><c>Bytes</c> includes the playback copy of a video.</summary>
+public sealed record MyUpload(string StorageKey, string FileName, long Bytes, string MimeType, long ConfirmedAt);
+
+public sealed record MyUploadsResponse(List<MyUpload> Files);
+
+public sealed record UploadDeletePayload(SessionToken SessionToken, string StorageKey);
+
 public sealed record UploadQuotaResponse(
     string UtcDate,
     long DailyLimitBytes,

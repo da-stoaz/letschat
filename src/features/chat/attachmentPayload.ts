@@ -8,6 +8,8 @@ const MESSAGE_MAX_LENGTH = 4000
 type AttachmentPayloadV1 = {
   v: 1
   attachments: ChatMessageAttachment[]
+  /** Files the sender deleted from Settings → Storage (module `remove_my_attachment`). */
+  removed?: Array<{ fileName?: string }>
 }
 
 function encodeBase64Url(value: string): string {
@@ -55,10 +57,12 @@ function encodeAttachmentPayload(attachments: ChatMessageAttachment[]): string {
 export function parseMessageAttachments(content: string): {
   text: string
   attachments: ChatMessageAttachment[]
+  /** Names of files the sender has since deleted. */
+  removed: string[]
 } {
   const match = content.match(ATTACHMENT_MARKER_REGEX)
   if (!match) {
-    return { text: content, attachments: [] }
+    return { text: content, attachments: [], removed: [] }
   }
 
   try {
@@ -66,7 +70,7 @@ export function parseMessageAttachments(content: string): {
     const decodedPayload = decodeBase64Url(encodedPayload)
     const parsed = JSON.parse(decodedPayload) as Partial<AttachmentPayloadV1>
     if (parsed.v !== 1 || !Array.isArray(parsed.attachments)) {
-      return { text: content, attachments: [] }
+      return { text: content, attachments: [], removed: [] }
     }
 
     const attachments = parsed.attachments
@@ -74,9 +78,12 @@ export function parseMessageAttachments(content: string): {
       .filter((entry): entry is ChatMessageAttachment => entry !== null)
     const markerStart = content.lastIndexOf(ATTACHMENT_MARKER_PREFIX)
     const messageText = markerStart >= 0 ? content.slice(0, markerStart).trimEnd() : content
-    return { text: messageText, attachments }
+    const removed = Array.isArray(parsed.removed)
+      ? parsed.removed.map((entry) => String(entry?.fileName ?? '').trim() || 'file')
+      : []
+    return { text: messageText, attachments, removed }
   } catch {
-    return { text: content, attachments: [] }
+    return { text: content, attachments: [], removed: [] }
   }
 }
 

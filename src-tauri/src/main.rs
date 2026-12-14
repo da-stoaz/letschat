@@ -3,7 +3,7 @@
 use futures_util::StreamExt;
 use serde::Serialize;
 use std::collections::HashSet;
-use std::io::Write;
+use std::io::{Seek, Write};
 use std::path::Path;
 use std::sync::{LazyLock, Mutex};
 use tauri::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
@@ -15,6 +15,7 @@ use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 const MAIN_WINDOW_LABEL: &str = "main";
+const MAX_DOWNLOAD_RETRIES: u32 = 6;
 static CANCELLED_ATTACHMENT_DOWNLOADS: LazyLock<Mutex<HashSet<String>>> =
     LazyLock::new(|| Mutex::new(HashSet::new()));
 
@@ -342,75 +343,129 @@ async fn save_attachment_file(
     let temporary_name = format!(".{suggested_file_name}.{safe_operation_id}.part");
     let temporary_path = path.with_file_name(temporary_name);
 
-    let response = reqwest::Client::new()
-        .get(url)
-        .send()
-        .await
-        .map_err(|error| format!("Download request failed: {error}"))?;
-    let status = response.status();
-    if !status.is_success() {
-        return Err(format!("Download failed ({status})."));
-    }
-    let total_bytes = response.content_length();
     let mut file = std::fs::File::create(&temporary_path)
         .map_err(|error| format!("Saving file failed: {error}"))?;
-    let mut stream = response.bytes_stream();
-    let mut bytes_downloaded: u64 = 0;
-
-    while let Some(chunk) = stream.next().await {
-        if is_attachment_download_cancelled(&operation_id) {
-            drop(file);
-            let _ = std::fs::remove_file(&temporary_path);
-            return Ok(false);
-        }
-
-        let bytes = match chunk {
-            Ok(bytes) => bytes,
-            Err(error) => {
-                drop(file);
-                let _ = std::fs::remove_file(&temporary_path);
-                return Err(format!("Reading download response failed: {error}"));
-            }
-        };
-        if let Err(error) = file.write_all(&bytes) {
-            drop(file);
-            let _ = std::fs::remove_file(&temporary_path);
-            return Err(format!("Saving file failed: {error}"));
-        }
-        bytes_downloaded += bytes.len() as u64;
-
-        let _ = app.emit(
-            "attachment-download-progress",
-            AttachmentDownloadProgressPayload {
-                operation_id: operation_id.clone(),
-                bytes_downloaded,
-                total_bytes,
-                completed: false,
-            },
-        );
-    }
-
-    if let Err(error) = file.flush() {
-        drop(file);
-        let _ = std::fs::remove_file(&temporary_path);
-        return Err(format!("Saving file failed: {error}"));
-    }
+    let mut last = (0, None);
+    let outcome = download_resumable(
+        &reqwest::Client::new(),
+        &url,
+        &mut file,
+        |bytes_downloaded, total_bytes| {
+            last = (bytes_downloaded, total_bytes);
+            let _ = app.emit(
+                "attachment-download-progress",
+                AttachmentDownloadProgressPayload {
+                    operation_id: operation_id.clone(),
+                    bytes_downloaded,
+                    total_bytes,
+                    completed: false,
+                },
+            );
+        },
+        || is_attachment_download_cancelled(&operation_id),
+        |failures| std::time::Duration::from_secs(1 << failures.min(4)),
+    )
+    .await
+    .and_then(|done| {
+        file.flush()
+            .map(|_| done)
+            .map_err(|error| format!("Saving file failed: {error}"))
+    });
     drop(file);
-    if let Err(error) = std::fs::rename(&temporary_path, &path) {
+    let finished = match outcome {
+        Ok(true) => std::fs::rename(&temporary_path, &path)
+            .map(|_| true)
+            .map_err(|error| format!("Finalizing download failed: {error}")),
+        other => other,
+    };
+    if !matches!(finished, Ok(true)) {
         let _ = std::fs::remove_file(&temporary_path);
-        return Err(format!("Finalizing download failed: {error}"));
+        return finished;
     }
 
     let _ = app.emit(
         "attachment-download-progress",
         AttachmentDownloadProgressPayload {
             operation_id: operation_id.clone(),
-            bytes_downloaded,
-            total_bytes,
+            bytes_downloaded: last.0,
+            total_bytes: last.1,
             completed: true,
         },
     );
     Ok(true)
+}
+
+/// Streams `url` into `file`. A dropped connection continues from the bytes
+/// already written (a Range request) instead of starting over; it gives up
+/// after a run of failures with no progress, or on an error status such as an
+/// expired signed URL. `Ok(false)` means cancelled.
+async fn download_resumable(
+    client: &reqwest::Client,
+    url: &str,
+    file: &mut std::fs::File,
+    mut on_progress: impl FnMut(u64, Option<u64>),
+    cancelled: impl Fn() -> bool,
+    retry_delay: impl Fn(u32) -> std::time::Duration,
+) -> Result<bool, String> {
+    let mut bytes_downloaded: u64 = 0;
+    let mut total_bytes: Option<u64> = None;
+    let mut failures = 0u32;
+    loop {
+        if failures > 0 {
+            if failures > MAX_DOWNLOAD_RETRIES {
+                return Err("Download failed: the connection kept dropping.".to_string());
+            }
+            tokio::time::sleep(retry_delay(failures)).await;
+        }
+        if cancelled() {
+            return Ok(false);
+        }
+
+        let mut request = client.get(url);
+        if bytes_downloaded > 0 {
+            request = request.header(reqwest::header::RANGE, format!("bytes={bytes_downloaded}-"));
+        }
+        let Ok(response) = request.send().await else {
+            failures += 1;
+            continue;
+        };
+        let status = response.status();
+        if status == reqwest::StatusCode::PARTIAL_CONTENT && bytes_downloaded > 0 {
+            // Appending where the last attempt stopped.
+        } else if status.is_success() {
+            // A full body: the first request, or a server that ignored Range.
+            file.set_len(0)
+                .and_then(|_| file.rewind())
+                .map_err(|error| format!("Saving file failed: {error}"))?;
+            bytes_downloaded = 0;
+            total_bytes = response.content_length();
+        } else {
+            return Err(format!("Download failed ({status})."));
+        }
+
+        let mut stream = response.bytes_stream();
+        let mut dropped = false;
+        while let Some(chunk) = stream.next().await {
+            if cancelled() {
+                return Ok(false);
+            }
+            let Ok(bytes) = chunk else {
+                dropped = true;
+                break;
+            };
+            file.write_all(&bytes)
+                .map_err(|error| format!("Saving file failed: {error}"))?;
+            bytes_downloaded += bytes.len() as u64;
+            failures = 0;
+            on_progress(bytes_downloaded, total_bytes);
+        }
+        // A body that ended early without an error also resumes.
+        if total_bytes.map_or(dropped, |total| bytes_downloaded < total) {
+            failures += 1;
+            continue;
+        }
+        return Ok(true);
+    }
 }
 
 fn show_main_window(app: &AppHandle) {
@@ -516,7 +571,8 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::{is_app_url, release_feed, web_url};
+    use super::{download_resumable, is_app_url, release_feed, web_url};
+    use std::io::{Read, Write};
     use tauri::Url;
 
     #[test]
@@ -593,5 +649,62 @@ mod tests {
         ] {
             assert!(release_feed(hostile).is_err(), "{hostile}");
         }
+    }
+
+    #[test]
+    fn download_continues_after_the_connection_drops() {
+        let body = b"0123456789";
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let mut ranges = Vec::new();
+            for stream in listener.incoming().take(2) {
+                let mut stream = stream.unwrap();
+                let mut request = [0u8; 1024];
+                let read = stream.read(&mut request).unwrap();
+                let request = String::from_utf8_lossy(&request[..read]).to_lowercase();
+                let range = request
+                    .lines()
+                    .find_map(|line| line.strip_prefix("range: bytes=").map(str::to_string));
+                match &range {
+                    // First attempt: promise 10 bytes, send 4, hang up.
+                    None => {
+                        write!(stream, "HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\n0123").unwrap()
+                    }
+                    Some(range) => {
+                        let from: usize = range.trim_end_matches('-').parse().unwrap();
+                        let rest = &body[from..];
+                        write!(
+                            stream,
+                            "HTTP/1.1 206 Partial Content\r\nContent-Length: {}\r\n\r\n",
+                            rest.len()
+                        )
+                        .unwrap();
+                        stream.write_all(rest).unwrap();
+                    }
+                }
+                ranges.push(range);
+            }
+            ranges
+        });
+
+        let path =
+            std::env::temp_dir().join(format!("letschat-resume-{}.part", std::process::id()));
+        let mut file = std::fs::File::create(&path).unwrap();
+        let done = tauri::async_runtime::block_on(download_resumable(
+            &reqwest::Client::new(),
+            &format!("http://{address}/file"),
+            &mut file,
+            |_, _| {},
+            || false,
+            |_| std::time::Duration::ZERO,
+        ));
+        drop(file);
+        let saved = std::fs::read(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+
+        assert_eq!(done, Ok(true));
+        assert_eq!(saved, body);
+        assert_eq!(server.join().unwrap(), vec![None, Some("4-".to_string())]);
     }
 }

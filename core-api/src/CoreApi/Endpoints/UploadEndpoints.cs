@@ -20,6 +20,7 @@ public static class UploadEndpoints
     private const int PresignDownloadSeconds = 3600;           // 1 h GET lifetime
     private const long PendingUploadTtlSeconds = 900;          // 15 min to /confirm
     private const long MultipartUploadTtlSeconds = 7200;       // 2 h to /confirm
+    private const int MyUploadsLimit = 200;
     private const int MaxBatchKeys = 128;
 
     private static readonly string[] BlockedMimePrefixes =
@@ -40,6 +41,9 @@ public static class UploadEndpoints
         routes.MapPost("/uploads/status", Status);
         routes.MapPost("/uploads/abort", AbortUpload);
         routes.MapPost("/uploads/quota", QuotaStatus);
+        routes.MapPost("/uploads/space-usage", SpaceStorage);
+        routes.MapPost("/uploads/mine", MyUploads);
+        routes.MapPost("/uploads/delete", DeleteUpload);
         routes.MapPost("/uploads/download-url", DownloadUrl);
         routes.MapPost("/uploads/download-urls", DownloadUrls);
     }
@@ -51,9 +55,11 @@ public static class UploadEndpoints
         AppDbContext db,
         StorageService storage,
         StorageInventoryState inventory,
+        SpacetimeClient spacetime,
         CancellationToken ct)
     {
-        var username = await RequireSession(payload.SessionToken, tokens, users);
+        var caller = await RequireAccount(payload.SessionToken, tokens, users);
+        var username = caller.UserName!;
 
         var fileName = payload.FileName.Trim();
         if (fileName.Length == 0)
@@ -118,6 +124,9 @@ public static class UploadEndpoints
             FileName = fileName,
             FileSize = payload.FileSize,
             MimeType = mimeType,
+            ServerId = payload.Scope is { Kind: "channel", ChannelId: { } channelId }
+                ? await ChannelSpaceAsync(caller, channelId, spacetime, ct)
+                : null,
         };
         var (partSize, multipart) = await ReserveAsync(
             db, pendingUpload, payload.SupportsMultipart, inventory, ct);
@@ -167,6 +176,24 @@ public static class UploadEndpoints
             "multipart", partSize, checked((int)((payload.FileSize + partSize - 1) / partSize)));
     }
 
+    /// <summary>
+    /// The space a channel attachment is charged to, read from the uploader's
+    /// own view. A key for a channel they cannot see could never be attached to
+    /// a message (the module ties channel keys to their channel), so refusing
+    /// it here also keeps uploads from dodging a space's storage limit.
+    /// </summary>
+    private static async Task<long> ChannelSpaceAsync(
+        ApplicationUser caller, ulong channelId, SpacetimeClient spacetime, CancellationToken ct)
+    {
+        var rows = await spacetime.QueryAsUserAsync(
+            caller.Id, $"SELECT server_id FROM my_channels WHERE id = {channelId}", $"upload channel {channelId}", ct)
+            ?? throw ApiException.ServiceUnavailable(
+                "Could not reach the chat database to check this channel. Please try again in a moment.");
+        return rows.FirstOrDefault() is [{ ValueKind: JsonValueKind.Number } id, ..]
+            ? id.GetInt64()
+            : throw ApiException.BadRequest("You can't upload files to this channel.");
+    }
+
     private static async Task ReleaseUnissuedReservationAsync(AppDbContext db, string uploadId)
     {
         try
@@ -210,7 +237,8 @@ public static class UploadEndpoints
             throw ApiException.BadRequest(
                 $"Daily upload quota exceeded: {Math.Max(0, (dailyLimit - quota.BytesUploaded - reservedToday) / UploadLimits.MiB)} MiB remaining of {settings.DailyUploadQuotaMiB} MiB for this UTC day.");
 
-        if (settings.UserStorageLimitMiB > 0 || settings.InstanceStorageLimitMiB > 0)
+        var spaceLimited = settings.SpaceStorageLimitMiB > 0 && pending.ServerId is not null;
+        if (settings.UserStorageLimitMiB > 0 || settings.InstanceStorageLimitMiB > 0 || spaceLimited)
         {
             if (!inventory.IsReady)
                 throw ApiException.ServiceUnavailable(
@@ -230,6 +258,14 @@ public static class UploadEndpoints
                 if (used + pending.FileSize > settings.InstanceStorageLimitMiB * UploadLimits.MiB)
                     throw ApiException.BadRequest(
                         "This LetsChat instance has reached its configured storage limit. Please contact the administrator.");
+            }
+            if (spaceLimited)
+            {
+                var used = await StorageUsage.SpaceRetainedAndPendingAsync(db, pending.ServerId!.Value, ct);
+                var limit = settings.SpaceStorageLimitMiB * UploadLimits.MiB;
+                if (used + pending.FileSize > limit)
+                    throw ApiException.BadRequest(
+                        $"This space's storage is full: {Math.Max(0, (limit - used) / UploadLimits.MiB)} MiB remaining of {settings.SpaceStorageLimitMiB} MiB. Deleting old files frees space.");
             }
         }
 
@@ -265,6 +301,68 @@ public static class UploadEndpoints
             today, settings.DailyUploadQuotaMiB * UploadLimits.MiB, charged, reserved,
             settings.UserStorageLimitMiB * UploadLimits.MiB, stored,
             settings.InstanceStorageLimitMiB * UploadLimits.MiB);
+    }
+
+    /// <summary>A space's stored files against the per-space limit, for its members.</summary>
+    private static async Task<SpaceStorageResponse> SpaceStorage(
+        SpaceStorageRequest request, TokenService tokens, UserManager<ApplicationUser> users,
+        AppDbContext db, StorageInventoryState inventory, SpacetimeClient spacetime, CancellationToken ct)
+    {
+        var caller = await RequireAccount(request.SessionToken, tokens, users);
+        var member = await spacetime.QueryAsUserAsync(
+            caller.Id, $"SELECT server_id FROM my_server_members WHERE server_id = {request.ServerId}", $"space usage {request.ServerId}", ct)
+            ?? throw Unavailable();
+        if (member.Count == 0) throw ApiException.Forbidden("Not a member of this space.");
+        var settings = await db.SystemConfig.AsNoTracking().SingleAsync(ct);
+        var used = inventory.IsReady
+            ? await StorageUsage.SpaceRetainedAndPendingAsync(db, (long)request.ServerId, ct)
+            : (long?)null;
+        return new SpaceStorageResponse(used, settings.SpaceStorageLimitMiB * UploadLimits.MiB);
+    }
+
+    /// <summary>The caller's stored files, largest first, for Settings → Storage.</summary>
+    private static async Task<MyUploadsResponse> MyUploads(
+        UploadQuotaRequest request, TokenService tokens, UserManager<ApplicationUser> users,
+        AppDbContext db, CancellationToken ct)
+    {
+        var username = await RequireSession(request.SessionToken, tokens, users);
+        // ponytail: the 200 largest only; page it if people need to reach the long tail.
+        var files = await db.ConfirmedUploads.AsNoTracking()
+            .Where(row => row.Username == username)
+            .OrderByDescending(row => row.FileSize + row.VideoBytes)
+            .ThenBy(row => row.StorageKey)
+            .Take(MyUploadsLimit)
+            .Select(row => new MyUpload(
+                row.StorageKey, row.FileName, row.FileSize + row.VideoBytes, row.MimeType, row.ConfirmedAt))
+            .ToListAsync(ct);
+        return new MyUploadsResponse(files);
+    }
+
+    /// <summary>
+    /// Deletes one of the caller's files now, once nothing references it: the
+    /// client first takes it off its messages with <c>remove_my_attachment</c>.
+    /// The same claim the collector uses decides, so a file still attached
+    /// anywhere (or re-attached meanwhile) is refused, never deleted.
+    /// </summary>
+    private static async Task<IResult> DeleteUpload(
+        UploadDeletePayload payload, TokenService tokens, UserManager<ApplicationUser> users,
+        AppDbContext db, StorageService storage, SpacetimeClient spacetime, CancellationToken ct)
+    {
+        var username = await RequireSession(payload.SessionToken, tokens, users);
+        if (!await db.ConfirmedUploads.AsNoTracking()
+                .AnyAsync(row => row.StorageKey == payload.StorageKey && row.Username == username, ct))
+        {
+            throw ApiException.BadRequest("File not found.");
+        }
+        var claimed = await spacetime.ClaimUnreferencedStorageAsync([payload.StorageKey], ct)
+            ?? throw Unavailable();
+        if (!claimed.Contains(payload.StorageKey))
+        {
+            throw ApiException.Conflict(
+                "This file is still in use as a profile picture, a space icon or in a message.");
+        }
+        await PendingUploadSweeper.DeleteClaimedAsync(db, storage, payload.StorageKey, long.MaxValue, ct);
+        return Results.NoContent();
     }
 
     private static async Task<UploadConfirmResponse> ConfirmUpload(
@@ -374,6 +472,7 @@ public static class UploadEndpoints
             FileSize = actualSize.Value,
             MimeType = pending.MimeType,
             ConfirmedAt = UnixNow(),
+            ServerId = pending.ServerId,
             ThumbnailState = pending.MimeType.StartsWith("video/", StringComparison.Ordinal)
                 ? ThumbnailState.Pending : ThumbnailState.None,
             VideoState = pending.MimeType.StartsWith("video/", StringComparison.Ordinal)

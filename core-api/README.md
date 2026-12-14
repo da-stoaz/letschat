@@ -12,7 +12,7 @@ on .NET 10 with ASP.NET Core Identity and PostgreSQL; the former Rust
 | OIDC | discovery metadata and JWKS used by SpacetimeDB |
 | Chat transport | single-use ticket exchange and revocable WebSocket proxy to private SpacetimeDB |
 | Voice | `POST /livekit/token` |
-| Attachments | `POST /uploads/request`, `/confirm`, `/download-url`, `/download-urls` |
+| Attachments | `POST /uploads/request`, `/confirm`, `/download-url`, `/download-urls`, `/quota`, `/space-usage`, `/mine`, `/delete` |
 | Administration | Razor UI under `/admin` on a separate listener |
 | Client discovery | `GET /.well-known/letschat.json` |
 | Releases and health | `GET /downloads/{os}`, `GET /health` |
