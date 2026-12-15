@@ -215,9 +215,11 @@ offers only versions newer than itself. Packages are verified against the
 updater public key compiled into the app before installing, and nothing
 installs until the user restarts to update. A hostile server can therefore
 neither supply a binary nor force a downgrade. The private key is the
-`TAURI_SIGNING_PRIVATE_KEY` release secret. macOS builds are signed and
-notarized; Windows installers are not yet Authenticode-signed, which affects
-SmartScreen but not this updater check.
+`TAURI_SIGNING_PRIVATE_KEY` release secret. macOS builds are signed with a
+Developer ID and notarized only while the repository variable
+`MACOS_NOTARIZE` is `true`; Windows installers are not yet
+Authenticode-signed. Both affect Gatekeeper and SmartScreen on first launch,
+not this updater check.
 
 ### Administration is a separate listener
 
