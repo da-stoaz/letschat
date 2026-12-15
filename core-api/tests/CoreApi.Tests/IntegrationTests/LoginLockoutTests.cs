@@ -9,12 +9,16 @@ namespace CoreApi.Tests.IntegrationTests;
 /// lock the account, a good sign-in clears the count, and an oversized password
 /// is refused before anything is looked up or hashed.
 /// </summary>
-public sealed class LoginLockoutTests : IClassFixture<LetsChatWebApplicationFactory>
+public sealed class LoginLockoutTests : IDisposable
 {
     private const string Password = "supersecret-test-1";
-    private readonly LetsChatWebApplicationFactory _factory;
 
-    public LoginLockoutTests(LetsChatWebApplicationFactory factory) => _factory = factory;
+    // One server per test (xUnit makes a new instance per test): a shared one
+    // also shares the per-IP /auth burst budget, so on a fast runner a later
+    // test got 429 from the rate limiter before its lockout check.
+    private readonly LetsChatWebApplicationFactory _factory = new();
+
+    public void Dispose() => _factory.Dispose();
 
     private static async Task RegisterAsync(HttpClient client, string username)
     {
