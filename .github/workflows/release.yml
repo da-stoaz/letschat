@@ -171,6 +171,13 @@ jobs:
           | Linux | `.AppImage` · `.deb` · `.rpm` |
           EOF
             )
+            # Written in the PR that bumps the version; version-check.yml requires it.
+            NOTES="docs/releases/$TAG.md"
+            if [ -f "$NOTES" ]; then
+              BODY="$BODY"$'\n\n'"$(cat "$NOTES")"
+            else
+              echo "::warning::$NOTES is missing: the release has only the download table."
+            fi
             ID=$(gh api "repos/$GITHUB_REPOSITORY/releases" -f tag_name="$TAG" -f target_commitish="$GITHUB_SHA" \
               -f name="LetsChat $TAG" -f body="$BODY" -F draft=true --jq .id)
           fi
