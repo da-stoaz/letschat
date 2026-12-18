@@ -233,15 +233,24 @@ jobs:
 
       - run: bun install --frozen-lockfile
 
-      - name: Write Apple API key to disk
-        if: matrix.platform == 'macos-latest'
+      # Notarization needs an active Apple Developer Program membership. Without
+      # these variables Tauri signs the app and skips notarization; set the
+      # repository variable MACOS_NOTARIZE=true to notarize again.
+      - name: Enable notarization
+        if: matrix.platform == 'macos-latest' && vars.MACOS_NOTARIZE == 'true'
         env:
           APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
         run: |
-          key_path="$RUNNER_TEMP/AuthKey_${{ secrets.APPLE_API_KEY }}.p8"
+          key_path="$RUNNER_TEMP/AuthKey_${APPLE_API_KEY}.p8"
           printf '%s' "$APPLE_API_KEY_P8" > "$key_path"
           chmod 600 "$key_path"
-          echo "APPLE_API_KEY_PATH=$key_path" >> "$GITHUB_ENV"
+          {
+            echo "APPLE_API_KEY_PATH=$key_path"
+            echo "APPLE_API_KEY=$APPLE_API_KEY"
+            echo "APPLE_API_ISSUER=$APPLE_API_ISSUER"
+          } >> "$GITHUB_ENV"
 
       - name: Import Apple certificate
         if: matrix.platform == 'macos-latest'
@@ -270,9 +279,6 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           APPLE_SIGNING_IDENTITY: ${{ env.APPLE_SIGNING_IDENTITY }}
-          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
-          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
-          APPLE_API_KEY_PATH: ${{ env.APPLE_API_KEY_PATH }}
           # Signs the updater artifacts (.sig) the desktop app verifies before installing.
           # Losing this key means installed apps can never be updated again.
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -289,7 +295,10 @@ jobs:
           APP=$(find src-tauri/target/universal-apple-darwin/release/bundle/macos \
             -name "*.app" | head -1)
           codesign --verify --deep --strict --verbose=2 "$APP"
-          spctl --assess --type exec --verbose "$APP"
+          # Gatekeeper only accepts notarized apps.
+          if [ "${{ vars.MACOS_NOTARIZE }}" = "true" ]; then
+            spctl --assess --type exec --verbose "$APP"
+          fi
 
   # Every build only uploads its installers and .sig files, so none can overwrite
   # another's feed entries. Fails when a platform is missing; re-running that

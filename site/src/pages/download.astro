@@ -77,8 +77,9 @@ const platforms: { id: string; name: string; detail: string; icon: { viewBox: st
     </div>
 
     <p class="text-sm text-muted-foreground max-w-2xl">
-      macOS builds are signed and notarized. Windows installers are not yet code-signed, so SmartScreen may warn
-      on first run. Older versions are on{" "}
+      macOS builds are signed but not notarized: on first launch macOS says it can't verify LetsChat. Open
+      System Settings → Privacy &amp; Security and click Open Anyway, once. Windows installers are not yet
+      code-signed, so SmartScreen may warn on first run. Older versions are on{" "}
       <a href={GITHUB_RELEASES} target="_blank" rel="noopener" class="underline underline-offset-2 hover:text-foreground">GitHub Releases</a>.
     </p>
   </section>
@@ -99,7 +100,21 @@ const platforms: { id: string; name: string; detail: string; icon: { viewBox: st
   const ua = navigator.userAgent;
   const mobile = /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || (navigator.maxTouchPoints > 1 && /Mac/i.test(ua));
   const yours = mobile ? null : /Mac/i.test(ua) ? "mac" : /Win/i.test(ua) ? "win-x64" : /Linux/i.test(ua) ? "linux" : null;
-  if (yours) document.getElementById(`card-${yours}`)?.classList.add("is-yours");
+  const mark = (id: string) => {
+    document.querySelectorAll(".is-yours").forEach((card) => card.classList.remove("is-yours"));
+    document.getElementById(`card-${id}`)?.classList.add("is-yours");
+  };
+  if (yours) mark(yours);
+  // Windows on ARM sends an x64 user agent; only Chromium's client hints tell
+  // them apart. Elsewhere x64 stays marked: it runs on ARM under emulation.
+  const uaData = (navigator as Navigator & {
+    userAgentData?: { getHighEntropyValues(hints: string[]): Promise<{ architecture?: string }> };
+  }).userAgentData;
+  if (yours === "win-x64" && uaData) {
+    uaData.getHighEntropyValues(["architecture"]).then(({ architecture }) => {
+      if (architecture === "arm") mark("win-arm");
+    }).catch(() => {});
+  }
 </script>
 
 <style>
