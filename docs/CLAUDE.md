@@ -28,9 +28,12 @@ Apply the document relevant to the code being changed. In particular:
 
 ## Release notes
 
-The Release workflow creates each GitHub release with only the download table.
-Before the release is published, add these sections to its notes (see v1.10.0
-for an example):
+Every PR that bumps the version adds `docs/releases/v<version>.md`. The Release
+workflow puts it below the download table of the draft GitHub release, and the
+`version-bumped` check fails without both sections. Cover everything since the
+last published release. If the version changes before the merge, rename the
+file. After the draft exists, edit the release itself as well; the workflow
+does not update it. Sections (see `docs/releases/v1.14.1.md`):
 
 - **Upgrading a server**: the upgrade commands. When the release raises
   `LETSCHAT_COMPOSE_REVISION`, download the new Compose files first, as in
