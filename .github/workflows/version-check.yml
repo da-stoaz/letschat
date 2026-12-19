@@ -73,6 +73,16 @@ jobs:
 
           echo "Version bumped $base -> $head ✓"
 
+          # release.yml puts this file into the GitHub release.
+          notes="docs/releases/v$head.md"
+          for heading in '## Upgrading a server' "## What's new"; do
+            if ! grep -qxF "$heading" "$notes"; then
+              echo "::error::$notes needs a \"$heading\" section. See \"Release notes\" in docs/CLAUDE.md."
+              exit 1
+            fi
+          done
+          echo "Release notes in $notes ✓"
+
   # The SpacetimeDB server image, the CLI image module-init publishes with, the
   # Rust crate and the npm SDK must be the exact same release — a skew breaks
   # module publish/load and the client connection, and it has slipped through
