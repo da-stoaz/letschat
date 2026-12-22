@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { reducers } from '../lib/spacetimedb'
 import { leaveLiveKitVoice, leaveLiveKitDmVoice, leaveLiveKitGroupVoice, retryCallCleanup, prepareCallReload, restoreCallAfterReload } from '../lib/livekit'
+import { startCallSounds } from '../features/voice/callSounds'
 import { useConnectionStore } from '../stores/connectionStore'
 import { useDmVoiceSessionStore } from '../stores/dmVoiceSessionStore'
 import { useVoiceSessionStore } from '../stores/voiceSessionStore'
@@ -26,6 +27,8 @@ import { useVoiceSessionStore } from '../stores/voiceSessionStore'
 //     presence and reconnect after the new page's initial sync.
 
 export function useVoiceLifecycle(): void {
+  useEffect(() => startCallSounds(), [])
+
   const connectionStatus = useConnectionStore((s) => s.status)
   const synced = useConnectionStore((s) => s.synced)
   const identity = useConnectionStore((s) => s.identity)

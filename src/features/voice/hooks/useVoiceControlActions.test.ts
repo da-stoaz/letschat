@@ -3,7 +3,10 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import type { Room } from 'livekit-client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useMediaDeviceStore } from '../../../stores/mediaDeviceStore'
+import { playSound } from '../../../lib/sounds'
 import { useVoiceControlActions } from './useVoiceControlActions'
+
+vi.mock('../../../lib/sounds', () => ({ playSound: vi.fn() }))
 
 const guard = vi.hoisted(() => vi.fn())
 vi.mock('../../../lib/livekit', () => ({
@@ -65,5 +68,16 @@ describe('screen share controls shared by channels and DMs', () => {
     guard.mockImplementationOnce(() => {}).mockImplementationOnce(() => { throw new DOMException('Call cancelled', 'AbortError') })
     await actions.onToggleScreenShare()
     expect(patchVoiceState).not.toHaveBeenCalled()
+  })
+})
+
+describe('control sounds', () => {
+  it('plays only once the server accepted the change', async () => {
+    const { actions, patchVoiceState } = controls()
+    patchVoiceState.mockRejectedValueOnce(new Error('offline'))
+    await actions.onToggleDeafen()
+    expect(playSound).not.toHaveBeenCalled()
+    await actions.onToggleDeafen()
+    expect(playSound).toHaveBeenCalledExactlyOnceWith('deafen')
   })
 })

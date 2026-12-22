@@ -104,7 +104,8 @@ export const tauriCommands = {
     if (isTauriRuntime()) return invoke<void>('show_notification', { title, body })
     if (typeof window === 'undefined' || typeof Notification === 'undefined') return
     if (Notification.permission !== 'granted') return
-    new Notification(title, { body })
+    // The app plays its own notification sound (`notify`), as desktop toasts are silent too.
+    new Notification(title, { body, silent: true })
   },
   getNotificationPermission: async (): Promise<NotificationPermissionState> => {
     if (isTauriRuntime()) return 'granted'

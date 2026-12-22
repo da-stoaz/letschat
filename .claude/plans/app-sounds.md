@@ -1,9 +1,14 @@
 # Plan: App sounds
 
-> **Status (2026-11-19): proposed, not started.** Today the app has a single
-> sound: the incoming DM call ring, a synthesized oscillator beep in
-> `src/features/dm/hooks/useIncomingDmRing.ts`. Revalidate the hook points below
-> against the code before implementing.
+> **Status (2026-12-22): built, not released.** All three phases are done and
+> checked with two accounts in Chrome on a local stack. Still open from
+> "Verification": installed desktop builds (macOS, Windows, Linux `.deb` and
+> AppImage), Safari, and a non-default output device.
+>
+> Differences from the plan: ringback stops after 30 s, when the other side stops
+> ringing; sounds load on first use instead of being preloaded; there is no notices
+> file, because `scripts/generate-sounds.ts` synthesizes every sound. Pitfall 6 does
+> not occur: without a sound name, Windows and macOS notifications are silent.
 
 ## Goal
 

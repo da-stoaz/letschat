@@ -4,14 +4,14 @@ import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover'
 import { useCallAudioStore, volumePercent } from '../../../stores/callAudioStore'
 
-export function VolumeSlider({ label, value, onChange }: { label: string; value: number; onChange: (value: number) => void }) {
+export function VolumeSlider({ label, value, max = 200, onChange }: { label: string; value: number; max?: number; onChange: (value: number) => void }) {
   const id = useId()
   return <div className="min-w-0 space-y-1">
     <div className="flex items-center justify-between gap-3 text-sm">
       <label htmlFor={id} className="min-w-0 break-words">{label}</label>
       <output htmlFor={id} className="shrink-0 tabular-nums text-muted-foreground">{Math.round(value)}%</output>
     </div>
-    <input id={id} type="range" min={0} max={200} step={1} value={value}
+    <input id={id} type="range" min={0} max={max} step={1} value={value}
       aria-valuetext={`${Math.round(value)} percent`}
       onChange={event => onChange(Number(event.target.value))}
       // Keep every key but Escape/Tab for the slider, so a surrounding menu can't eat arrows/Home/End.

@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { toast } from 'sonner'
-import { notify } from '../../../lib/notifications'
+import { isQuietHoursActive, notify } from '../../../lib/notifications'
+import { loopSound } from '../../../lib/sounds'
+import { RING_MS } from '../../voice/callSounds'
 import type { DmVoiceParticipant, Identity, User } from '../../../types/domain'
 
 function normalizeIdentity(value: string | null | undefined): string {
@@ -24,55 +26,6 @@ type RingingState = {
   stopTone: (() => void) | null
   toastId: string | number | null
   timeoutId: number | null
-}
-
-function startRingtoneLoop(): () => void {
-  if (typeof window === 'undefined') return () => undefined
-  const AudioContextCtor = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
-  if (!AudioContextCtor) return () => undefined
-
-  const audioContext = new AudioContextCtor()
-  let stopped = false
-  let timerId: number | null = null
-
-  const playBurst = () => {
-    if (stopped) return
-    const envelope = audioContext.createGain()
-    envelope.connect(audioContext.destination)
-    envelope.gain.setValueAtTime(0.0001, audioContext.currentTime)
-
-    const toneA = audioContext.createOscillator()
-    toneA.type = 'sine'
-    toneA.frequency.setValueAtTime(740, audioContext.currentTime)
-    toneA.connect(envelope)
-    toneA.start(audioContext.currentTime)
-    envelope.gain.exponentialRampToValueAtTime(0.12, audioContext.currentTime + 0.02)
-    envelope.gain.exponentialRampToValueAtTime(0.0001, audioContext.currentTime + 0.34)
-    toneA.stop(audioContext.currentTime + 0.35)
-
-    const toneB = audioContext.createOscillator()
-    toneB.type = 'sine'
-    toneB.frequency.setValueAtTime(740, audioContext.currentTime + 0.45)
-    toneB.connect(envelope)
-    toneB.start(audioContext.currentTime + 0.45)
-    envelope.gain.setValueAtTime(0.0001, audioContext.currentTime + 0.44)
-    envelope.gain.exponentialRampToValueAtTime(0.12, audioContext.currentTime + 0.47)
-    envelope.gain.exponentialRampToValueAtTime(0.0001, audioContext.currentTime + 0.79)
-    toneB.stop(audioContext.currentTime + 0.8)
-
-    timerId = window.setTimeout(playBurst, 1850)
-  }
-
-  void audioContext.resume().catch(() => undefined)
-  playBurst()
-
-  return () => {
-    stopped = true
-    if (timerId !== null) {
-      window.clearTimeout(timerId)
-    }
-    void audioContext.close().catch(() => undefined)
-  }
 }
 
 function findIncomingDmCall(
@@ -182,7 +135,7 @@ export function useIncomingDmRing({
       }
     }
 
-    const stopTone = startRingtoneLoop()
+    const stopTone = isQuietHoursActive() ? null : loopSound('ring')
     void notify('incoming_call', {
       callerLabel: incoming.callerLabel,
       dedupeKey: incoming.roomKey,
@@ -218,7 +171,7 @@ export function useIncomingDmRing({
       state.stopTone?.()
       toast.dismiss(toastId)
       ringingRef.current = null
-    }, 30_000)
+    }, RING_MS)
 
     ringingRef.current = {
       roomKey: incoming.roomKey,
