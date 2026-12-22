@@ -8,7 +8,7 @@ import { useVoiceStore } from '../../stores/voiceStore'
 import type { DmVoiceParticipant, GroupVoiceParticipant, VoiceParticipant } from '../../types/domain'
 
 type Participant = VoiceParticipant | DmVoiceParticipant | GroupVoiceParticipant
-const key = (identity: string | null) => (identity ?? '').trim().toLowerCase()
+export const identityKey = (identity: string | null) => (identity ?? '').trim().toLowerCase()
 
 /** The connected call and its presence rows, read once outside React; null while joining or idle. */
 export function currentCall(): { room: Room; isDm: boolean; self: Participant | null; others: Set<string> } | null {
@@ -22,17 +22,17 @@ export function currentCall(): { room: Room; isDm: boolean; self: Participant | 
   if (partner !== null) {
     // Every visible DM room includes us, so the partner alone picks the room.
     rows = Object.values(useDmVoiceStore.getState().participantsByRoom).flat()
-      .filter((row) => key(row.userA) === key(partner) || key(row.userB) === key(partner))
+      .filter((row) => identityKey(row.userA) === identityKey(partner) || identityKey(row.userB) === identityKey(partner))
   } else if (voice.joinedGroupId !== null) {
     rows = useGroupStore.getState().voiceByGroup[voice.joinedGroupId] ?? []
   } else if (voice.joinedChannelId !== null) {
     rows = useVoiceStore.getState().participantsByChannel[voice.joinedChannelId] ?? []
   }
-  const me = key(useConnectionStore.getState().identity)
+  const me = identityKey(useConnectionStore.getState().identity)
   return {
     room,
     isDm: partner !== null,
-    self: rows.find((row) => key(row.userIdentity) === me) ?? null,
-    others: new Set(rows.map((row) => key(row.userIdentity)).filter((identity) => identity !== me)),
+    self: rows.find((row) => identityKey(row.userIdentity) === me) ?? null,
+    others: new Set(rows.map((row) => identityKey(row.userIdentity)).filter((identity) => identity !== me)),
   }
 }

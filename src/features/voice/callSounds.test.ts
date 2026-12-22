@@ -1,4 +1,4 @@
-import type { Room } from 'livekit-client'
+import { DisconnectReason, type Room } from 'livekit-client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const sound = vi.hoisted(() => ({ play: vi.fn(), stop: vi.fn(), loop: vi.fn() }))
@@ -13,14 +13,15 @@ import type { DmVoiceParticipant, VoiceParticipant } from '../../types/domain'
 import { RING_MS, startCallSounds } from './callSounds'
 
 function fakeRoom() {
-  const listeners = new Map<string, (publication: unknown) => void>()
+  const listeners = new Map<string, (...args: unknown[]) => void>()
   const room = {
     state: 'connected',
-    on: (event: string, listener: (publication: unknown) => void) => listeners.set(event, listener),
+    on: (event: string, listener: (...args: unknown[]) => void) => listeners.set(event, listener),
     off: (event: string) => listeners.delete(event),
   }
   const emit = (event: string, source = 'screen_share') => listeners.get(event)?.({ source })
-  return { room: room as unknown as Room, raw: room, emit }
+  const disconnected = (identity: string, reason?: DisconnectReason) => listeners.get('participantDisconnected')?.({ identity }, reason)
+  return { room: room as unknown as Room, raw: room, emit, disconnected }
 }
 const inChannel = (...people: string[]) => useVoiceStore.setState({
   participantsByChannel: { 1: people.map((userIdentity) => ({ userIdentity }) as VoiceParticipant) },
@@ -76,6 +77,35 @@ describe('call sounds', () => {
     inChannel('me')
     vi.runAllTimers()
     expect(cues()).toEqual(['join', 'join', 'leave'])
+  })
+
+  it('plays every deliberate hang-up at once, however quickly they come back', () => {
+    const { room, disconnected } = fakeRoom()
+    inChannel('me', 'bo')
+    useVoiceSessionStore.setState({ joinedChannelId: 1, room })
+    // LiveKit first, then the presence row; then the other way round.
+    disconnected('Bo', DisconnectReason.CLIENT_INITIATED)
+    expect(cues()).toEqual(['join', 'leave'])
+    inChannel('me')
+    inChannel('me', 'bo')
+    expect(cues()).toEqual(['join', 'leave', 'join'])
+    inChannel('me')
+    disconnected('bo', DisconnectReason.CLIENT_INITIATED)
+    inChannel('me', 'bo')
+    vi.runAllTimers()
+    expect(cues()).toEqual(['join', 'leave', 'join', 'leave', 'join'])
+  })
+
+  it('still waits when the connection was lost instead', () => {
+    const { room, disconnected } = fakeRoom()
+    inChannel('me', 'bo')
+    useVoiceSessionStore.setState({ joinedChannelId: 1, room })
+    disconnected('bo', DisconnectReason.DUPLICATE_IDENTITY)
+    disconnected('bo')
+    inChannel('me')
+    inChannel('me', 'bo')
+    vi.runAllTimers()
+    expect(cues()).toEqual(['join'])
   })
 
   it('drops a pending departure when you leave yourself', () => {

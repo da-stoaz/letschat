@@ -236,8 +236,8 @@ volume. Reconnected tracks reuse the same participant preferences.
 App sounds go through `src/lib/sounds.ts`, which applies the saved switches,
 volume, output device and the rule that deafened people hear only their own
 control cues. `src/features/voice/callSounds.ts` follows the call and presence
-stores for joining, leaving, screen sharing and ringback; a departure waits 2 s so
-a presence flap stays silent. Mute, deafen and camera cues come from
+stores for joining, leaving, screen sharing and ringback; a lost connection waits 2 s so
+a presence flap stays silent, while a hang-up reported by LiveKit plays at once. Mute, deafen and camera cues come from
 `useVoiceControlActions`, never from track events, because switching devices also
 toggles tracks. `notify()` plays the notification cue, so OS and browser
 notifications are always shown silently. The files are synthesized by

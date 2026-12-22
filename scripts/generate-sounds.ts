@@ -15,7 +15,7 @@ type Note = { hz: number; at: number; decay: number; sustain?: number; gain?: nu
 const run = (hz: number[], step: number, decay: number): Note[] =>
   hz.map((note, i) => ({ hz: note, at: i * step, decay: i === hz.length - 1 ? decay : decay * 0.6 }))
 
-const CUES: Record<string, { seconds: number; notes: Note[] }> = {
+const CUES: Record<string, { seconds: number; notes: Note[]; peak?: number }> = {
   join: { seconds: 0.55, notes: run([523.25, 783.99], 0.09, 0.4) },
   leave: { seconds: 0.55, notes: run([783.99, 523.25], 0.09, 0.4) },
   mute: { seconds: 0.25, notes: run([493.88, 369.99], 0.06, 0.16) },
@@ -26,7 +26,8 @@ const CUES: Record<string, { seconds: number; notes: Note[] }> = {
   'camera-off': { seconds: 0.3, notes: run([1174.66, 880], 0.05, 0.2) },
   'share-start': { seconds: 0.55, notes: run([587.33, 739.99, 880], 0.08, 0.35) },
   'share-stop': { seconds: 0.55, notes: run([880, 739.99, 587.33], 0.08, 0.35) },
-  notification: { seconds: 0.7, notes: run([987.77, 1318.51], 0.11, 0.5) },
+  // The most frequent sound: one low, quiet tone.
+  notification: { seconds: 0.45, notes: run([440], 0, 0.35), peak: 0.35 },
   // Loops. Both end in silence, so restarting is seamless; both stay under 5 s,
   // above which browsers list the element in the system's media controls.
   ring: {
@@ -40,7 +41,7 @@ const CUES: Record<string, { seconds: number; notes: Note[] }> = {
   },
 }
 
-function render({ seconds, notes }: { seconds: number; notes: Note[] }): Float64Array {
+function render({ seconds, notes, peak: level = PEAK }: { seconds: number; notes: Note[]; peak?: number }): Float64Array {
   const out = new Float64Array(Math.round(seconds * RATE))
   for (const { hz, at, decay, sustain = 0, gain = 1 } of notes) {
     for (let i = Math.round(at * RATE); i < out.length; i++) {
@@ -58,7 +59,7 @@ function render({ seconds, notes }: { seconds: number; notes: Note[] }): Float64
   for (let i = 0; i < fade; i++) out[out.length - 1 - i] *= i / fade
   let peak = 0
   for (const sample of out) peak = Math.max(peak, Math.abs(sample))
-  return out.map((sample) => (sample / peak) * PEAK)
+  return out.map((sample) => (sample / peak) * level)
 }
 
 /** 16-bit mono PCM: the one format every webview decodes, WebKitGTK included. */

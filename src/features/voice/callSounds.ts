@@ -1,21 +1,23 @@
-import { ConnectionState, Track, type LocalTrackPublication, type Room } from 'livekit-client'
+import { ConnectionState, DisconnectReason, Track, type LocalTrackPublication, type RemoteParticipant, type Room } from 'livekit-client'
 import { loopSound, playSound, type SoundCue } from '../../lib/sounds'
 import { useDmVoiceSessionStore } from '../../stores/dmVoiceSessionStore'
 import { useDmVoiceStore } from '../../stores/dmVoiceStore'
 import { useGroupStore } from '../../stores/groupStore'
 import { useVoiceSessionStore } from '../../stores/voiceSessionStore'
 import { useVoiceStore } from '../../stores/voiceStore'
-import { currentCall } from './currentCall'
+import { currentCall, identityKey } from './currentCall'
 
 /** How long a DM call rings, on both ends. */
 export const RING_MS = 30_000
-/** A network blip deletes and recreates a presence row; back within this is not a departure. */
+/** A network blip deletes and recreates a presence row; back within this is not a departure, unless they hung up. */
 const LEAVE_GRACE_MS = 2_000
 
 /** Cues for other people in one call. The first update is a snapshot, not a set of arrivals. */
 export function createPresenceCues(play: (cue: SoundCue) => void) {
   let known: Set<string> | null = null
   const leaving = new Map<string, ReturnType<typeof setTimeout>>()
+  /** Hung up, but their presence row is still there. */
+  const hungUp = new Set<string>()
   return {
     update(present: Set<string>) {
       const before = known ?? present
@@ -28,12 +30,22 @@ export function createPresenceCues(play: (cue: SoundCue) => void) {
         leaving.delete(identity)
       }
       for (const identity of before) {
-        if (present.has(identity)) continue
+        if (present.has(identity) || hungUp.delete(identity)) continue
         leaving.set(identity, setTimeout(() => {
           leaving.delete(identity)
           play('leave')
         }, LEAVE_GRACE_MS))
       }
+    },
+    /** They chose to leave, so there is nothing to wait for. May come before or after their row goes. */
+    hangUp(identity: string) {
+      const timer = leaving.get(identity)
+      if (timer !== undefined) {
+        clearTimeout(timer)
+        leaving.delete(identity)
+      } else if (known?.has(identity) && !hungUp.has(identity)) hungUp.add(identity)
+      else return
+      play('leave')
     },
     dispose() {
       leaving.forEach(clearTimeout)
@@ -62,6 +74,10 @@ function attachRoom(room: Room, isDm: boolean) {
   }
   const onPublished = onShare('share-start')
   const onUnpublished = onShare('share-stop')
+  const onParticipantDisconnected = (participant: RemoteParticipant, reason?: DisconnectReason) => {
+    if (reason === DisconnectReason.CLIENT_INITIATED) presence.hangUp(identityKey(participant.identity))
+  }
+  room.on('participantDisconnected', onParticipantDisconnected)
   room.on('localTrackPublished', onPublished)
   room.on('localTrackUnpublished', onUnpublished)
 
@@ -77,6 +93,7 @@ function attachRoom(room: Room, isDm: boolean) {
       }
     },
     dispose() {
+      room.off('participantDisconnected', onParticipantDisconnected)
       room.off('localTrackPublished', onPublished)
       room.off('localTrackUnpublished', onUnpublished)
       presence.dispose()
