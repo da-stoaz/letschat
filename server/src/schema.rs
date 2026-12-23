@@ -1,4 +1,6 @@
-use spacetimedb::{ConnectionId, Identity, SpacetimeType, Timestamp};
+use spacetimedb::{ConnectionId, Identity, ScheduleAt, SpacetimeType, Timestamp};
+
+use crate::reducers::voice::reveal_voice_participant;
 
 #[derive(SpacetimeType, Clone, PartialEq, Eq)]
 pub enum Role {
@@ -608,6 +610,22 @@ pub struct DmVoiceParticipant {
     /// See `VoiceParticipant::connection_id` — same connection-scoped cleanup.
     #[default(None::<ConnectionId>)]
     pub connection_id: Option<ConnectionId>,
+}
+
+/// Marks call presence whose LiveKit connection is not up yet. The row in the
+/// presence table has to exist first, because core-api checks it before issuing
+/// a call token; until the client reports its state at the end of the join, the `my_*_voice_participants`
+/// views show that presence only to its owner. Scheduled, so somebody whose app
+/// never reports (older clients after a reconnect) still appears in the end.
+#[spacetimedb::table(accessor = voice_connecting, scheduled(reveal_voice_participant))]
+pub struct VoiceConnecting {
+    #[primary_key]
+    #[auto_inc]
+    pub scheduled_id: u64,
+    pub scheduled_at: ScheduleAt,
+    /// `"<channel|dm|group>:<key of the presence row>"`.
+    #[unique]
+    pub presence_key: String,
 }
 
 /// One row per live client connection, so `client_disconnected` can tell

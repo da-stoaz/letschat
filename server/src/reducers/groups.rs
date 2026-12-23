@@ -9,7 +9,8 @@ use std::collections::HashSet;
 use spacetimedb::{Identity, ReducerContext, Table};
 
 use crate::helpers::{
-    assert_or_err, find_friend_row, has_block_either_direction, next_id, require_account,
+    assert_or_err, find_friend_row, has_block_either_direction, mark_voice_connected,
+    mark_voice_connecting, next_id, require_account,
 };
 use crate::limits::{rate_limit, Bucket};
 use crate::schema::*;
@@ -326,6 +327,7 @@ pub fn join_group_voice(ctx: &ReducerContext, group_id: u64) -> Result<(), Strin
     let count = ctx.db.group_voice_participant().group_id().filter(group_id).count();
     assert_or_err(count < MAX_GROUP_MEMBERS, "group call is full")?;
 
+    mark_voice_connecting(ctx, format!("group:{key}"));
     ctx.db.group_voice_participant().insert(GroupVoiceParticipant {
         voice_key: key,
         group_id,
@@ -369,6 +371,7 @@ pub fn update_group_voice_state(
         .voice_key()
         .find(group_member_key(group_id, ctx.sender()))
         .ok_or_else(|| "not in this group call".to_string())?;
+    mark_voice_connected(ctx, format!("group:{}", row.voice_key));
     ctx.db.group_voice_participant().voice_key().update(GroupVoiceParticipant {
         muted,
         deafened,

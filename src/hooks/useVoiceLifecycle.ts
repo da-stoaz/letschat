@@ -1,6 +1,5 @@
 import { useEffect } from 'react'
-import { reducers } from '../lib/spacetimedb'
-import { leaveLiveKitVoice, leaveLiveKitDmVoice, leaveLiveKitGroupVoice, retryCallCleanup, prepareCallReload, restoreCallAfterReload } from '../lib/livekit'
+import { leaveLiveKitVoice, leaveLiveKitDmVoice, leaveLiveKitGroupVoice, retryCallCleanup, prepareCallReload, reassertCallPresence, restoreCallAfterReload } from '../lib/livekit'
 import { startCallSounds } from '../features/voice/callSounds'
 import { useConnectionStore } from '../stores/connectionStore'
 import { useDmVoiceSessionStore } from '../stores/dmVoiceSessionStore'
@@ -88,16 +87,6 @@ export function useVoiceLifecycle(): void {
     void retryCallCleanup()
     // Deliberately read through getState(): this must fire on connection
     // transitions only, never because session state changed.
-    const voice = useVoiceSessionStore.getState()
-    if (voice.room !== null && voice.joinedChannelId !== null) {
-      void reducers.joinVoiceChannel(voice.joinedChannelId).catch(() => undefined)
-    }
-    if (voice.room !== null && voice.joinedGroupId !== null) {
-      void reducers.joinGroupVoice(voice.joinedGroupId).catch(() => undefined)
-    }
-    const dm = useDmVoiceSessionStore.getState()
-    if (dm.room !== null && dm.joinedPartnerIdentity !== null) {
-      void reducers.joinDmVoice(dm.joinedPartnerIdentity).catch(() => undefined)
-    }
+    void reassertCallPresence().catch(() => undefined)
   }, [connectionStatus])
 }

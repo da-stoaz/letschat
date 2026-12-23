@@ -50,6 +50,7 @@ describe('moderator-only channel confidentiality', () => {
     ownerConn = await connect(owner)
     memberConn = await connect(member)
     await ownerConn.reducers.joinVoiceChannel({ channelId: BigInt(voiceId) })
+    await ownerConn.reducers.updateVoiceState({ channelId: BigInt(voiceId), muted: false, deafened: false, sharingScreen: false, sharingCamera: false })
     await ownerConn.reducers.setTypingState({ scopeKey: `channel:${textId}`, isTyping: true })
     await new Promise<void>((resolve, reject) => {
       memberConn.subscriptionBuilder().onApplied(() => resolve()).onError(ctx => reject(ctx.event))

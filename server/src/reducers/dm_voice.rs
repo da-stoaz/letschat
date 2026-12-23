@@ -2,7 +2,7 @@ use spacetimedb::{Identity, ReducerContext, Table};
 
 use crate::helpers::{
     assert_or_err, dm_room_key, dm_voice_key, find_friend_row, has_block_either_direction,
-    ordered_pair, require_account,
+    mark_voice_connected, mark_voice_connecting, ordered_pair, require_account,
 };
 use crate::schema::*;
 
@@ -49,8 +49,10 @@ pub fn join_dm_voice(ctx: &ReducerContext, other_identity: Identity) -> Result<(
         "dm voice call is full",
     )?;
 
+    let key = dm_voice_key(&room_key, ctx.sender());
+    mark_voice_connecting(ctx, format!("dm:{key}"));
     ctx.db.dm_voice_participant().insert(DmVoiceParticipant {
-        dm_voice_key: dm_voice_key(&room_key, ctx.sender()),
+        dm_voice_key: key,
         room_key,
         user_a,
         user_b,
@@ -102,6 +104,7 @@ pub fn update_dm_voice_state(
     row.sharing_screen = sharing_screen;
     row.sharing_camera = sharing_camera;
 
+    mark_voice_connected(ctx, format!("dm:{}", row.dm_voice_key));
     ctx.db.dm_voice_participant().dm_voice_key().update(row);
     Ok(())
 }

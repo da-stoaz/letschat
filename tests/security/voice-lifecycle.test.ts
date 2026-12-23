@@ -241,6 +241,51 @@ describe('voice presence — connection lifecycle', () => {
   })
 })
 
+// Presence has to exist before LiveKit lets anyone in, so others used to see
+// people "in the call" who were still connecting, or never got through.
+describe('people still connecting to a call', () => {
+  const state = { muted: false, deafened: false, sharingScreen: false, sharingCamera: false }
+
+  it.each(['channel', 'dm', 'group'] as const)('%s: only they see themselves until they report being connected', async kind => {
+    const [ann, ben, cat] = [await makeUser('vca'), await makeUser('vcb'), await makeUser('vcc')]
+    await makeFriends(ann, ben)
+    let view = `SELECT user_identity FROM my_dm_voice_participants`
+    let join = (c: DbConnection) => c.reducers.joinDmVoice({ otherIdentity: Identity.fromString(ann.identity) })
+    let report = (c: DbConnection) => c.reducers.updateDmVoiceState({ otherIdentity: Identity.fromString(ann.identity), ...state })
+    if (kind === 'channel') {
+      const serverId = await createServer(ann)
+      await makeOpenJoinable(ann, serverId)
+      await ben.call('join_discoverable_server', [serverId])
+      const channelId = BigInt(Number((await ann.sql(`SELECT id FROM my_channels WHERE server_id = ${serverId} AND name = 'General'`)).rows[0].id))
+      view = `SELECT user_identity FROM my_voice_participants WHERE channel_id = ${channelId}`
+      join = c => c.reducers.joinVoiceChannel({ channelId })
+      report = c => c.reducers.updateVoiceState({ channelId, ...state })
+    } else if (kind === 'group') {
+      await makeFriends(ann, cat)
+      await ann.call('create_group', [[ben.idArg, cat.idArg], none])
+      const groupId = BigInt(Number((await ann.sql('SELECT id FROM my_groups')).rows[0].id))
+      view = `SELECT user_identity FROM my_group_voice_participants WHERE group_id = ${groupId}`
+      join = c => c.reducers.joinGroupVoice({ groupId })
+      report = c => c.reducers.updateGroupVoiceState({ groupId, ...state })
+    }
+    const seenBy = async (user: TestUser) => (await user.sql(view)).rows.length
+    const conn = await connect(ben.token)
+    try {
+      await join(conn)
+      expect(await seenBy(ben), 'core-api authorizes the call token with this row').toBe(1)
+      expect(await seenBy(ann)).toBe(0)
+      await report(conn)
+      expect(await seenBy(ann)).toBe(1)
+      await join(conn) // Joining again means connecting again.
+      expect(await seenBy(ann)).toBe(0)
+      // Older apps claim presence again after a reconnect without reporting.
+      if (kind === 'dm') expect(await until(async () => (await seenBy(ann)) === 1, 30_000)).toBe(true)
+    } finally {
+      conn.disconnect()
+    }
+  }, 45_000)
+})
+
 describe('group voice presence — connection lifecycle', () => {
   function groupVoiceRows(groupId: number): number {
     const out = ownerSql(`SELECT voice_key FROM group_voice_participant WHERE group_id = ${groupId}`)
@@ -258,6 +303,7 @@ describe('group voice presence — connection lifecycle', () => {
     try {
       conn.reducers.joinGroupVoice({ groupId: BigInt(groupId) })
       expect(await until(() => groupVoiceRows(groupId) === 1)).toBe(true)
+      await conn.reducers.updateGroupVoiceState({ groupId: BigInt(groupId), muted: false, deafened: false, sharingScreen: false, sharingCamera: false })
       const seen = await cat.sql(`SELECT user_identity FROM my_group_voice_participants WHERE group_id = ${groupId}`)
       expect(seen.rows).toHaveLength(1)
     } finally {

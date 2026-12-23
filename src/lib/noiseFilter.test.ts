@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ParticipantEvent, Track, TrackEvent, type Room } from 'livekit-client'
 import { useMediaDeviceStore } from '../stores/mediaDeviceStore'
-import { watchNoiseFilter } from './noiseFilter'
+import { enableMicrophone, watchNoiseFilter } from './noiseFilter'
 
 const mocks = vi.hoisted(() => ({ init: vi.fn(async () => {}), destroy: vi.fn(async () => {}), failures: [] as (() => void)[] }))
 vi.mock('./rnnoise', () => ({
@@ -57,6 +57,51 @@ afterEach(async () => {
   disposers.splice(0).forEach(dispose => dispose())
   await new Promise(resolve => setTimeout(resolve, 0))
   vi.unstubAllGlobals()
+})
+
+describe('turning the microphone on for the first time in a call', () => {
+  function firstMic() {
+    const { track, participant, room, dispose } = setup()
+    dispose() // The call screen starts watching only once the join is done.
+    participant.current = undefined
+    const stop = vi.fn()
+    const filterWhenPublished: (string | undefined)[] = []
+    const local = Object.assign(participant, {
+      createTracks: vi.fn(async () => [Object.assign(track, { stop })]),
+      publishTrack: vi.fn(async () => { filterWhenPublished.push(track.getProcessor()?.name); participant.current = track }),
+      setMicrophoneEnabled: vi.fn(async () => {}),
+    })
+    return { track, room, local, stop, filterWhenPublished }
+  }
+
+  it('publishes one track, already filtered, and lets the watcher take it over', async () => {
+    const { track, room, local, filterWhenPublished } = firstMic()
+    await Promise.all([enableMicrophone(room, () => {}), enableMicrophone(room, () => {})])
+    expect(filterWhenPublished).toEqual(['letschat-rnnoise'])
+    const report = vi.fn()
+    disposers.push(watchNoiseFilter(room, report))
+    await vi.waitFor(() => expect(report).toHaveBeenLastCalledWith({ status: 'active', error: null }))
+    expect(track.setProcessor).toHaveBeenCalledTimes(1)
+    mocks.failures.at(-1)!()
+    await vi.waitFor(() => expect(track.getProcessor()).toBeUndefined())
+    expect(report.mock.lastCall?.[0].status).toBe('error')
+    await enableMicrophone(room, () => {}) // Unmuting reuses the published track.
+    expect(local.setMicrophoneEnabled).toHaveBeenCalledWith(true)
+  })
+
+  it('still publishes when the filter cannot load', async () => {
+    const { room, filterWhenPublished } = firstMic()
+    mocks.init.mockRejectedValueOnce(new Error('WASM unavailable'))
+    await enableMicrophone(room, () => {})
+    expect(filterWhenPublished).toEqual([undefined])
+  })
+
+  it('releases the microphone instead of publishing once the call is over', async () => {
+    const { room, local, stop } = firstMic()
+    await expect(enableMicrophone(room, () => { throw new Error('over') })).rejects.toThrow('over')
+    expect(stop).toHaveBeenCalled()
+    expect(local.publishTrack).not.toHaveBeenCalled()
+  })
 })
 
 describe('noise suppression on the actual microphone', () => {

@@ -198,6 +198,12 @@ specific limits and download resume remain in `.claude/plans/object-storage.md`.
 room scope. Media then travels through LiveKit; app-visible join/leave and
 control state is maintained through the SpacetimeDB module.
 
+Joining writes the presence row first, because the token check needs it. Until the
+client reports its state at the end of the join, `voice_connecting` keeps that row
+out of everyone else's `my_*_voice_participants` view, so nobody appears in a call
+they are still connecting to. Entries expire after 25 seconds: apps before 1.15
+only claim presence again after a database reconnect and never report.
+
 Screen-sharing options persist with media-device preferences and are shared by
 channel and direct calls. Auto permits up to 1080p/60 FPS with balanced network
 adaptation; explicit 720p/30, 720p/60, 1080p/15, 1080p/30 and 1080p/60 profiles
@@ -218,7 +224,9 @@ isolation is required. DeepFilterNet's model/WASM only loads when selected; its
 worklet reports model readiness, runtime errors and sustained CPU overload. The
 app-shell owner reapplies the selected model when the microphone changes or the
 user switches filters, restores raw audio on failure, and reports runtime status
-separately from the persisted preference. Each processor owns and closes its
+separately from the persisted preference. The first publish in a call goes through
+`enableMicrophone`, which attaches the filter and lets it settle for half a second
+before anyone can hear the microphone. Each processor owns and closes its
 AudioContext so its WASM memory can be released after switching or hanging up.
 
 Call playback has device-local, persisted master volume and separate voice/stream

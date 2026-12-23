@@ -17,4 +17,4 @@ mod servers;
 mod social;
 mod system;
 mod users;
-mod voice;
+pub(crate) mod voice;

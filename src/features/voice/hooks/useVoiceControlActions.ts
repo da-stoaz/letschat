@@ -1,5 +1,6 @@
 import { useCallback } from 'react'
 import type { Room } from 'livekit-client'
+import { enableMicrophone } from '../../../lib/noiseFilter'
 import { screenShareOptions } from '../../../lib/screenShare'
 import { playSound } from '../../../lib/sounds'
 import { useMediaDeviceStore } from '../../../stores/mediaDeviceStore'
@@ -68,7 +69,8 @@ export function useVoiceControlActions({
           assertActiveCallRoom(room)
         }
       }
-      await room.localParticipant.setMicrophoneEnabled(!nextMuted)
+      if (nextMuted) await room.localParticipant.setMicrophoneEnabled(false)
+      else await enableMicrophone(room, () => assertActiveCallRoom(room))
       assertActiveCallRoom(room)
       await patchVoiceState({ muted: nextMuted })
       playSound(nextMuted ? 'mute' : 'unmute')
