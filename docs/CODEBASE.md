@@ -86,6 +86,7 @@ docker-compose.dev.yml     local dependencies
 docker-compose.prod.base.yml
 docker-compose.prod.tunnel.yml
 docker-compose.prod.caddy.yml
+docker-compose.prod.nas.yml
 ```
 
 ## Core request flows
@@ -350,6 +351,9 @@ overlay:
 - `docker-compose.prod.tunnel.yml` for Cloudflare Tunnel
 - `docker-compose.prod.caddy.yml` for direct Caddy TLS
 
+`docker-compose.prod.nas.yml` is an optional addition that keeps MinIO's files on
+an NFS share.
+
 The base stack contains PostgreSQL, `core-api`, SpacetimeDB (with its config
 init), `chat-edge`, `module-init`, MinIO (the MinIO-compatible Silo image) with
 `minio-init`, LiveKit, the archive worker, and the web client. Configuration
@@ -372,7 +376,7 @@ configuration. See `DEPLOYMENT.md` for the exact ports and bootstrap procedure.
 | SpacetimeDB module | `cargo test --manifest-path server/Cargo.toml` plus regenerated bindings |
 | Tauri Rust | `cargo check --manifest-path src-tauri/Cargo.toml` |
 | Security boundary | Relevant unit tests plus `bun run test:security` against its required stack |
-| Compose/deployment | `docker compose ... config` for the affected base and overlay; `python3 deploy/caddy/test_config.py` for Caddy |
+| Compose/deployment | `docker compose ... config` for the affected base and overlay; `python3 deploy/caddy/test_config.py` for Caddy; `python3 tests/nas/run.py` for MinIO storage and the NAS overlay |
 | Public site | `bun run lint` (covers `site/`), `cd site && npm run build` |
 
 ## Maintenance rules

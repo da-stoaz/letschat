@@ -1,0 +1,72 @@
+# ── Optional: keep uploaded files on a NAS ────────────────────────────────────
+# Add this file to COMPOSE_FILE in .env, after the base file and your track:
+#   COMPOSE_FILE=docker-compose.prod.base.yml:docker-compose.prod.tunnel.yml:docker-compose.prod.nas.yml
+#   NAS_HOST=192.168.1.50
+#   NAS_PATH=/var/nfs/shared/letschat
+# then run: docker compose up -d
+#
+# Only MinIO's files (attachments and derived video files) move. The databases
+# stay on the server: they need a local disk. Guide: docs/DEPLOYMENT.md, "Files on a NAS".
+services:
+  minio:
+    depends_on:
+      files-to-nas:
+        condition: service_completed_successfully
+    # Same target as the base file, so this replaces minio_data.
+    volumes:
+      - type: volume
+        source: minio_nas
+        target: /data
+        volume:
+          nocopy: true
+
+  # One-shot. On the first start Compose stops MinIO and this copies the files
+  # uploaded so far from minio_data to the NAS; later starts find the marker and
+  # exit. MinIO waits for it, so a failed copy never turns into an empty file
+  # store. minio_data is only read.
+  files-to-nas:
+    image: pgsty/mc:RELEASE.2026-09-16T00-00-00Z
+    container_name: letschat-files-to-nas
+    # cp without -p: a NAS that maps every user to one account refuses chown.
+    entrypoint:
+      - /bin/bash
+      - -ec
+      - |
+        if [ -e /nas/.letschat-files ]; then
+          echo "Files are on the NAS."
+          exit 0
+        fi
+        if (exec 3<>/dev/tcp/minio/44390) 2>/dev/null; then
+          echo "ERROR: MinIO is still running, so uploads could be missed. Run: docker compose stop minio && docker compose up -d"
+          exit 1
+        fi
+        if [ ! -e /nas/.letschat-copying ] && [ -n "$$(ls /nas)" ]; then
+          echo "ERROR: The NAS folder has other files in it. Point NAS_PATH at an empty folder."
+          exit 1
+        fi
+        echo "Copying the existing files to the NAS. This can take a while."
+        touch /nas/.letschat-copying
+        cp -r /local/. /nas/
+        mv /nas/.letschat-copying /nas/.letschat-files
+        echo "Done. The originals are still in the minio_data volume."
+    volumes:
+      - minio_data:/local:ro
+      - type: volume
+        source: minio_nas
+        target: /nas
+        volume:
+          nocopy: true
+    restart: "no"
+
+volumes:
+  # Docker mounts the share itself, so nothing goes in /etc/fstab, and MinIO
+  # can't start on an empty local folder while the NAS is away.
+  minio_nas:
+    driver: local
+    driver_opts:
+      type: nfs
+      # NFS 3 works on practically every NAS (UniFi's NFS 4 is unreliable). nolock
+      # keeps file locks on this server, which is enough for a single MinIO. hard
+      # makes writes wait for a NAS that is away instead of failing halfway.
+      o: "addr=${NAS_HOST:?Set NAS_HOST},${NAS_NFS_OPTIONS:-nfsvers=3,proto=tcp,nolock,hard,noatime}"
+      device: ":${NAS_PATH:?Set NAS_PATH}"

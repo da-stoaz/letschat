@@ -257,6 +257,8 @@ issuer still requires the module owner.
   signing, SpacetimeDB admin, archive, and tunnel secrets.
 - Keep `SPACETIME_OIDC_ISSUER`, discovery URLs, and externally visible MinIO
   URLs exact and stable. Issuer changes alter SpacetimeDB identities.
+- With `docker-compose.prod.nas.yml`, export the NFS share to the server's IP
+  only: NFS traffic is unencrypted, and any allowed address can read the files.
 - Preserve MinIO CORS restrictions and the web security headers documented in
   `DEPLOYMENT.md`.
 - Back up PostgreSQL (accounts and the chat archive), SpacetimeDB data, MinIO

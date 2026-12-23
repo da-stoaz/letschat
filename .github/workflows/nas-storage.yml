@@ -1,0 +1,28 @@
+name: NAS storage
+
+on:
+  pull_request:
+    paths:
+      - 'docker-compose.prod.base.yml'
+      - 'docker-compose.prod.nas.yml'
+      - 'tests/nas/**'
+      - '.github/workflows/nas-storage.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  nfs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - name: Load the NFS kernel modules
+        run: |
+          sudo modprobe -a nfs nfsd || {
+            sudo apt-get update && sudo apt-get install -y "linux-modules-extra-$(uname -r)"
+            sudo modprobe -a nfs nfsd
+          }
+      - name: Move MinIO's files to a real NFS share
+        run: python3 tests/nas/run.py

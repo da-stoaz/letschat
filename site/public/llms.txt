@@ -13,6 +13,7 @@
 - [Self-hosting guide](https://letschat.stoaz.net/self-hosting/): requirements and choosing a setup
 - [Cloudflare Tunnel setup](https://letschat.stoaz.net/self-hosting/cloudflare-tunnel/): no open inbound ports except voice
 - [Caddy setup](https://letschat.stoaz.net/self-hosting/caddy/): reverse proxy with automatic HTTPS
+- [Files on a NAS](https://letschat.stoaz.net/self-hosting/nas/): keep uploaded files on an NFS share
 - [Architecture](https://letschat.stoaz.net/architecture/): services in the stack and where data lives
 - [Breaking changes](https://letschat.stoaz.net/breaking-changes/): upgrade notes per release
 
