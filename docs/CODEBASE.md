@@ -198,6 +198,12 @@ specific limits and download resume remain in `.claude/plans/object-storage.md`.
 room scope. Media then travels through LiveKit; app-visible join/leave and
 control state is maintained through the SpacetimeDB module.
 
+Joining writes the presence row first, because the token check needs it. Until the
+client reports its state at the end of the join, `voice_connecting` keeps that row
+out of everyone else's `my_*_voice_participants` view, so nobody appears in a call
+they are still connecting to. Entries expire after 25 seconds: apps before 1.15
+only claim presence again after a database reconnect and never report.
+
 Screen-sharing options persist with media-device preferences and are shared by
 channel and direct calls. Auto permits up to 1080p/60 FPS with balanced network
 adaptation; explicit 720p/30, 720p/60, 1080p/15, 1080p/30 and 1080p/60 profiles
@@ -218,7 +224,9 @@ isolation is required. DeepFilterNet's model/WASM only loads when selected; its
 worklet reports model readiness, runtime errors and sustained CPU overload. The
 app-shell owner reapplies the selected model when the microphone changes or the
 user switches filters, restores raw audio on failure, and reports runtime status
-separately from the persisted preference. Each processor owns and closes its
+separately from the persisted preference. The first publish in a call goes through
+`enableMicrophone`, which attaches the filter and lets it settle for half a second
+before anyone can hear the microphone. Each processor owns and closes its
 AudioContext so its WASM memory can be released after switching or hanging up.
 
 Call playback has device-local, persisted master volume and separate voice/stream
@@ -232,6 +240,16 @@ expose master volume. Per-person levels live on the person: right-clicking (or
 long-pressing) someone in your current call, on a call tile, sidebar avatar or member
 list row, opens a context menu with their voice and, while they share audio, stream
 volume. Reconnected tracks reuse the same participant preferences.
+
+App sounds go through `src/lib/sounds.ts`, which applies the saved switches,
+volume, output device and the rule that deafened people hear only their own
+control cues. `src/features/voice/callSounds.ts` follows the call and presence
+stores for joining, leaving, screen sharing and ringback; a lost connection waits 2 s so
+a presence flap stays silent, while a hang-up reported by LiveKit plays at once. Mute, deafen and camera cues come from
+`useVoiceControlActions`, never from track events, because switching devices also
+toggles tracks. `notify()` plays the notification cue, so OS and browser
+notifications are always shown silently. The files are synthesized by
+`scripts/generate-sounds.ts`: edit and rerun it instead of the WAVs.
 
 ### Instance administration and space discovery
 

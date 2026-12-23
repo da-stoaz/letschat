@@ -1,4 +1,5 @@
 import { tauriCommands, type NotificationPermissionState } from './tauri'
+import { playSound } from './sounds'
 import { useUiStore } from '../stores/uiStore'
 import { useGroupStore } from '../stores/groupStore'
 import type { Identity } from '../types/domain'
@@ -177,7 +178,7 @@ function timeToMinutes(value: string): number | null {
   return hours * 60 + minutes
 }
 
-function isQuietHoursActive(): boolean {
+export function isQuietHoursActive(): boolean {
   const settings = useUiStore.getState().notificationSettings
   if (!settings.quietHoursEnabled) return false
   const start = timeToMinutes(settings.quietHoursStart)
@@ -342,6 +343,8 @@ export async function notify<T extends NotificationEventType>(
   if (shouldRateLimit(now)) return false
 
   emittedAtTimestamps.push(now)
+  // A call has its own ring.
+  if (formatted.priority === 'normal' && eventType !== 'incoming_call') playSound('notification')
   try {
     await tauriCommands.showNotification(formatted.title, formatted.body)
     return true
@@ -391,6 +394,7 @@ export async function ensureNotificationPermission(options?: { prompt?: boolean 
  */
 export async function sendTestNotification(): Promise<boolean> {
   if ((await ensureNotificationPermission({ prompt: true })) !== 'granted') return false
+  playSound('notification')
   return tauriCommands.showNotification('LetsChat', 'Notifications are working.').then(() => true, () => false)
 }
 

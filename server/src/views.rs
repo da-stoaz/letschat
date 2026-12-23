@@ -17,7 +17,7 @@ use crate::schema::{
     group_message__view, group_voice_participant__view, invite__view, join_request__view, message__view,
     pinned_message__view, presence_state__view, read_state__view, server__view,
     server_member__view, space_audit_entry__view, space_role__view, space_member_role__view, channel_role_access__view, storage_cleanup_batch__view, storage_deletion_claim__view,
-    storage_reference_state__view, system_settings__view, typing_state__view, user__view, voice_participant__view,
+    storage_reference_state__view, system_settings__view, typing_state__view, user__view, voice_connecting__view, voice_participant__view,
 };
 
 /// How many of the newest messages per channel — and per DM conversation — the
@@ -132,7 +132,15 @@ pub fn my_dm_voice_participants(ctx: &ViewContext) -> Vec<DmVoiceParticipant> {
     let mut rows: Vec<DmVoiceParticipant> =
         ctx.db.dm_voice_participant().user_a().filter(me).collect();
     rows.extend(ctx.db.dm_voice_participant().user_b().filter(me));
+    rows.retain(|row| voice_visible(ctx, row.user_identity, "dm", &row.dm_voice_key));
     rows
+}
+
+/// People still connecting to a call (see `VoiceConnecting`) see their own
+/// presence, which authorizes their call token; everyone else does not yet.
+fn voice_visible(ctx: &ViewContext, user: Identity, kind: &str, key: &str) -> bool {
+    user == ctx.sender()
+        || ctx.db.voice_connecting().presence_key().find(format!("{kind}:{key}")).is_none()
 }
 
 #[spacetimedb::view(accessor = my_presence_states, public)]
@@ -451,6 +459,7 @@ pub fn my_voice_participants(ctx: &ViewContext) -> Vec<VoiceParticipant> {
     for channel in my_channels(ctx) {
         rows.extend(ctx.db.voice_participant().channel_id().filter(channel.id));
     }
+    rows.retain(|row| voice_visible(ctx, row.user_identity, "channel", &row.voice_key));
     rows
 }
 
@@ -601,6 +610,7 @@ pub fn my_group_voice_participants(ctx: &ViewContext) -> Vec<GroupVoiceParticipa
     my_group_ids(ctx)
         .into_iter()
         .flat_map(|id| ctx.db.group_voice_participant().group_id().filter(id))
+        .filter(|row| voice_visible(ctx, row.user_identity, "group", &row.voice_key))
         .collect()
 }
 

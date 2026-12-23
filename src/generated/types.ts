@@ -409,6 +409,13 @@ export const User = __t.object("User", {
 });
 export type User = __Infer<typeof User>;
 
+export const VoiceConnecting = __t.object("VoiceConnecting", {
+  scheduledId: __t.u64(),
+  scheduledAt: __t.scheduleAt(),
+  presenceKey: __t.string(),
+});
+export type VoiceConnecting = __Infer<typeof VoiceConnecting>;
+
 export const VoiceParticipant = __t.object("VoiceParticipant", {
   voiceKey: __t.string(),
   channelId: __t.u64(),

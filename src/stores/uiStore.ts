@@ -41,6 +41,16 @@ const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
   quietHoursEnd: '07:00',
 }
 
+export type SoundGroup = 'presence' | 'controls' | 'ringing' | 'notifications'
+
+export type SoundSettings = {
+  enabled: boolean
+  /** Percent. */
+  volume: number
+  /** A missing group is on. */
+  groups: Partial<Record<SoundGroup, boolean>>
+}
+
 interface UiState {
   activeChannelId: u64 | null
   activeDmPartner: Identity | null
@@ -52,6 +62,7 @@ interface UiState {
   mutedServers: Record<u64, boolean>
   mutedUsers: Record<Identity, boolean>
   notificationSettings: NotificationSettings
+  soundSettings: SoundSettings
   setActiveChannelId: (channelId: u64 | null) => void
   setActiveDmPartner: (identity: Identity | null) => void
   toggleRightPanel: () => void
@@ -68,6 +79,7 @@ interface UiState {
   setNotificationPreviewsEnabled: (enabled: boolean) => void
   setNotificationQuietHoursEnabled: (enabled: boolean) => void
   setNotificationQuietHoursRange: (start: string, end: string) => void
+  setSoundSettings: (patch: Partial<SoundSettings>) => void
 }
 
 export const useUiStore = create<UiState>()(
@@ -83,6 +95,7 @@ export const useUiStore = create<UiState>()(
       mutedServers: {},
       mutedUsers: {},
       notificationSettings: DEFAULT_NOTIFICATION_SETTINGS,
+      soundSettings: { enabled: true, volume: 50, groups: {} },
       setActiveChannelId: (channelId) =>
         set((state) => (state.activeChannelId === channelId ? state : { activeChannelId: channelId })),
       setActiveDmPartner: (identity) =>
@@ -222,6 +235,7 @@ export const useUiStore = create<UiState>()(
             },
           }
         }),
+      setSoundSettings: (patch) => set((state) => ({ soundSettings: { ...state.soundSettings, ...patch } })),
     }),
     {
       name: 'letschat.ui',
@@ -236,6 +250,7 @@ export const useUiStore = create<UiState>()(
         mutedServers: state.mutedServers,
         mutedUsers: state.mutedUsers,
         notificationSettings: state.notificationSettings,
+        soundSettings: state.soundSettings,
       }),
     },
   ),

@@ -1,7 +1,8 @@
 use spacetimedb::{ReducerContext, Table};
 
 use crate::helpers::{
-    assert_or_err, find_channel, member_key, require_account, require_not_timed_out, voice_key,
+    assert_or_err, find_channel, mark_voice_connected, mark_voice_connecting, member_key,
+    require_account, require_not_timed_out, voice_key,
 };
 use crate::schema::*;
 
@@ -65,7 +66,16 @@ pub fn join_voice_channel(ctx: &ReducerContext, channel_id: u64) -> Result<(), S
         sharing_camera: false,
         connection_id: ctx.connection_id(),
     });
+    mark_voice_connecting(ctx, format!("channel:{}", voice_key(channel_id, ctx.sender())));
 
+    Ok(())
+}
+
+/// Runs when `VoiceConnecting` expires without a report from the client.
+#[spacetimedb::reducer]
+pub fn reveal_voice_participant(ctx: &ReducerContext, row: VoiceConnecting) -> Result<(), String> {
+    assert_or_err(ctx.sender_auth().is_internal(), "scheduler only")?;
+    mark_voice_connected(ctx, row.presence_key);
     Ok(())
 }
 
@@ -199,5 +209,7 @@ pub fn update_voice_state(
         .voice_participant()
         .voice_key()
         .update(participant_row);
+    // The first report ends the join, see `VoiceConnecting`.
+    mark_voice_connected(ctx, format!("channel:{}", voice_key(channel_id, ctx.sender())));
     Ok(())
 }

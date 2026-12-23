@@ -1,6 +1,8 @@
 import { useCallback } from 'react'
 import type { Room } from 'livekit-client'
+import { enableMicrophone } from '../../../lib/noiseFilter'
 import { screenShareOptions } from '../../../lib/screenShare'
+import { playSound } from '../../../lib/sounds'
 import { useMediaDeviceStore } from '../../../stores/mediaDeviceStore'
 import {
   assertActiveCallRoom,
@@ -67,9 +69,11 @@ export function useVoiceControlActions({
           assertActiveCallRoom(room)
         }
       }
-      await room.localParticipant.setMicrophoneEnabled(!nextMuted)
+      if (nextMuted) await room.localParticipant.setMicrophoneEnabled(false)
+      else await enableMicrophone(room, () => assertActiveCallRoom(room))
       assertActiveCallRoom(room)
       await patchVoiceState({ muted: nextMuted })
+      playSound(nextMuted ? 'mute' : 'unmute')
     } catch (error) {
       if (isCallCancelled(error)) return
       try { assertActiveCallRoom(room) } catch { return }
@@ -84,6 +88,7 @@ export function useVoiceControlActions({
       setError(null)
       const nextDeafened = !selfState.deafened
       await patchVoiceState({ deafened: nextDeafened })
+      playSound(nextDeafened ? 'deafen' : 'undeafen')
     } catch (error) {
       if (isCallCancelled(error)) return
       try { assertActiveCallRoom(room) } catch { return }
@@ -101,6 +106,7 @@ export function useVoiceControlActions({
       await setLocalCameraEnabled(room, nextCamera, videoInputId ?? undefined)
       assertActiveCallRoom(room)
       await patchVoiceState({ sharingCamera: nextCamera })
+      playSound(nextCamera ? 'camera-on' : 'camera-off')
     } catch (error) {
       if (isCallCancelled(error)) return
       try { assertActiveCallRoom(room) } catch { return }

@@ -660,6 +660,8 @@ export const onError = async (error: unknown): Promise<void> => {
     title: 'Connection Error',
     body,
     dedupeKey: `connection_error:${body}`,
+    // Repeats while the network is down.
+    priority: 'silent',
   })
 }
 

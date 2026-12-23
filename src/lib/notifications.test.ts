@@ -9,7 +9,10 @@ vi.mock('./tauri', () => ({
   },
 }))
 
+vi.mock('./sounds', () => ({ playSound: vi.fn() }))
+
 import { notify, sendTestNotification } from './notifications'
+import { playSound } from './sounds'
 import { tauriCommands } from './tauri'
 import { useUiStore } from '../stores/uiStore'
 
@@ -28,6 +31,7 @@ describe('notification settings', () => {
     clock += 60_000
     vi.useFakeTimers({ now: clock })
     shown.mockClear()
+    vi.mocked(playSound).mockClear()
     settings({})
   })
 
@@ -39,6 +43,16 @@ describe('notification settings', () => {
   it('master switch silences everything', async () => {
     settings({ enabled: false })
     expect(await dm()).toBe(false)
+    expect(playSound).not.toHaveBeenCalled()
+  })
+
+  it('sounds once per notification, except calls (they ring) and quiet events', async () => {
+    await dm()
+    expect(playSound).toHaveBeenCalledExactlyOnceWith('notification')
+    await notify('incoming_call', { callerLabel: 'Bo' })
+    await notify('call_ended', { peerLabel: 'Bo' })
+    expect(shown).toHaveBeenCalledTimes(3)
+    expect(playSound).toHaveBeenCalledOnce()
   })
 
   it('per-event toggle silences only its event', async () => {

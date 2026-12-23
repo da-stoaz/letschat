@@ -53,6 +53,9 @@ vi.mock('livekit-client', () => {
     state = 'disconnected'
     localParticipant = {
       isMicrophoneEnabled: false,
+      isScreenShareEnabled: false,
+      isCameraEnabled: false,
+      getTrackPublication: () => undefined,
       trackPublications: new Map([['mic', { track: { stop: vi.fn(() => mocks.order.push('stopCapture')) } }]]),
       setMicrophoneEnabled: vi.fn(async (enabled: boolean) => { this.localParticipant.isMicrophoneEnabled = enabled }),
       setCameraEnabled: vi.fn(async () => {}),
@@ -85,7 +88,7 @@ const {
   joinLiveKitGroupVoice, leaveLiveKitGroupVoice, endCallForLostGroup,
   resetCallSessions, retryCallCleanup,
   setLocalCameraEnabled, isCallCancelled, getCaptureErrorMessage, getScreenShareErrorMessage, privacySettingsDevice,
-  prepareCallReload, restoreCallAfterReload,
+  prepareCallReload, reassertCallPresence, restoreCallAfterReload,
 } = await import('./livekit')
 
 function deferred<T = void>() {
@@ -228,6 +231,31 @@ describe('call ownership and recovery', () => {
     await leaveLiveKitGroupVoice(7, group)
     expect(mocks.leaveGroup).toHaveBeenCalledWith(7)
     expect(useVoiceSessionStore.getState()).toMatchObject({ room: null, joinedGroupId: null })
+  })
+
+  it('reports the call only once the join is done, because others see it from then on', async () => {
+    const permission = deferred<MediaStream>()
+    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: vi.fn(() => permission.promise) } })
+    const joining = joinLiveKitVoice(42)
+    await vi.waitFor(() => expect(mocks.order).toContain('connect'))
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(reducers.updateVoiceState).not.toHaveBeenCalled()
+    permission.resolve({ getTracks: () => [] } as unknown as MediaStream)
+    await joining
+    expect(reducers.updateVoiceState).toHaveBeenCalledExactlyOnceWith(42, false, false, false, false)
+  })
+
+  it('claims presence and reports the live call again after a database reconnect', async () => {
+    const room = await joinLiveKitVoice(42)
+    Object.assign(room.localParticipant, { isMicrophoneEnabled: false, isScreenShareEnabled: true })
+    useVoiceStore.setState({ participantsByChannel: { 42: [{ userIdentity: mocks.identity!, deafened: true } as never] } })
+    await reassertCallPresence()
+    expect(mocks.joinVoice).toHaveBeenCalledTimes(2)
+    expect(reducers.updateVoiceState).toHaveBeenLastCalledWith(42, true, true, true, false)
+    useVoiceStore.setState({ participantsByChannel: {} })
+    await leaveLiveKitVoice(42, room)
+    await reassertCallPresence()
+    expect(mocks.joinVoice).toHaveBeenCalledTimes(2)
   })
 
   it('ends the call in a group the caller left, but not while groups are still loading', async () => {

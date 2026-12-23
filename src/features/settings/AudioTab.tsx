@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import { CameraIcon, CameraOffIcon, MicIcon, SquareIcon } from 'lucide-react'
+import { CameraIcon, CameraOffIcon, MicIcon, PlayIcon, SquareIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
+import { Switch } from '@/components/ui/switch'
 import { listLivekitDevices } from '../../lib/livekit'
+import { previewSound, type SoundCue } from '../../lib/sounds'
 import { useMediaDeviceStore } from '../../stores/mediaDeviceStore'
+import { useUiStore, type SoundGroup } from '../../stores/uiStore'
 import { NoiseFilterSettings } from '../voice/components/NoiseFilterSettings'
-import { MasterVolumeControl } from '../voice/components/CallVolumeMixer'
+import { MasterVolumeControl, VolumeSlider } from '../voice/components/CallVolumeMixer'
 import { DeviceSelect } from '../voice/components/DeviceSelect'
 import { useActiveCall } from '../voice/hooks/useActiveCall'
 import { switchCallDevice, type DeviceKind } from '../voice/switchCallDevice'
@@ -133,6 +136,47 @@ function DeviceRow({ kind, devices, selected, disabled, onSelect, children }: {
   )
 }
 
+const SOUND_ROWS: { group: SoundGroup; label: string; example: SoundCue }[] = [
+  { group: 'presence', label: 'People joining and leaving', example: 'join' },
+  { group: 'controls', label: 'Mic, deafen, camera and screen share', example: 'unmute' },
+  { group: 'ringing', label: 'Calls ringing', example: 'ring' },
+  { group: 'notifications', label: 'Notifications', example: 'notification' },
+]
+
+function SoundSettings() {
+  const id = useId()
+  const { enabled, volume, groups } = useUiStore((s) => s.soundSettings)
+  const setSoundSettings = useUiStore((s) => s.setSoundSettings)
+  return (
+    <section className="space-y-2">
+      <h2 className="text-sm font-medium">Sounds</h2>
+      <div className="divide-y divide-border/70 rounded-lg border border-border/70">
+        <div className="flex min-h-11 items-center justify-between gap-3 px-3 py-2">
+          <Label htmlFor={id}>Play sounds</Label>
+          <Switch id={id} checked={enabled} onCheckedChange={(checked) => setSoundSettings({ enabled: checked })} />
+        </div>
+        {enabled ? (
+          <>
+            <div className="p-3">
+              <VolumeSlider label="Sound volume" value={volume} max={100} onChange={(value) => setSoundSettings({ volume: value })} />
+            </div>
+            {SOUND_ROWS.map(({ group, label, example }) => (
+              <div key={group} className="flex min-h-11 items-center gap-3 px-3 py-2">
+                <Label htmlFor={`${id}-${group}`} className="min-w-0 flex-1">{label}</Label>
+                <Button type="button" variant="ghost" size="icon-sm" aria-label={`Play example: ${label}`} onClick={() => previewSound(example)}>
+                  <PlayIcon />
+                </Button>
+                <Switch id={`${id}-${group}`} checked={groups[group] ?? true}
+                  onCheckedChange={(checked) => setSoundSettings({ groups: { ...groups, [group]: checked } })} />
+              </div>
+            ))}
+          </>
+        ) : null}
+      </div>
+    </section>
+  )
+}
+
 export function AudioTab() {
   const call = useActiveCall()
   const preferences = useMediaDeviceStore()
@@ -195,6 +239,8 @@ export function AudioTab() {
           <div className="border-t border-border/70 pt-3"><NoiseFilterSettings /></div>
         </div>
       </section>
+
+      <SoundSettings />
     </div>
   )
 }

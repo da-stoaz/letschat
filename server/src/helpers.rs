@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use spacetimedb::{log, Identity, ReducerContext, Table};
 
 use crate::schema::*;
@@ -49,6 +51,23 @@ pub(crate) fn dm_room_key(a: Identity, b: Identity) -> String {
 
 pub(crate) fn dm_voice_key(room_key: &str, user_identity: Identity) -> String {
     format!("{room_key}:{user_identity}")
+}
+
+/// Longer than the client's own LiveKit connect budget (20 s).
+const VOICE_CONNECT_GRACE: Duration = Duration::from_secs(25);
+
+/// Hides new call presence from everyone else until `mark_voice_connected`.
+pub(crate) fn mark_voice_connecting(ctx: &ReducerContext, presence_key: String) {
+    ctx.db.voice_connecting().presence_key().delete(&presence_key);
+    ctx.db.voice_connecting().insert(VoiceConnecting {
+        scheduled_id: 0,
+        scheduled_at: (ctx.timestamp + VOICE_CONNECT_GRACE).into(),
+        presence_key,
+    });
+}
+
+pub(crate) fn mark_voice_connected(ctx: &ReducerContext, presence_key: String) {
+    ctx.db.voice_connecting().presence_key().delete(presence_key);
 }
 
 pub(crate) fn ordered_pair(a: Identity, b: Identity) -> (Identity, Identity) {

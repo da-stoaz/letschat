@@ -3,6 +3,7 @@ import type { RoomConnectOptions, RoomOptions, VideoCaptureOptions } from 'livek
 import { ConnectionState, Room, Track } from 'livekit-client'
 import { reducers } from './spacetimedb'
 import { isDesktopTauriRuntime, tauriCommands } from './tauri'
+import { enableMicrophone } from './noiseFilter'
 import { useConnectionStore } from '../stores/connectionStore'
 import { useVoiceSessionStore } from '../stores/voiceSessionStore'
 import { useDmVoiceSessionStore } from '../stores/dmVoiceSessionStore'
@@ -713,6 +714,8 @@ function mapLiveKitConnectionError(error: unknown, livekitUrls: string[]): Error
   return error instanceof Error ? error : new Error('Failed to connect to LiveKit.')
 }
 
+type CallMediaState = CallAudioState & { sharingScreen: boolean; sharingCamera: boolean }
+
 type ConnectLiveKitWithPresenceParams = {
   roomName: string
   identityErrorMessage: string
@@ -720,8 +723,8 @@ type ConnectLiveKitWithPresenceParams = {
   micEnableWarning: string
   onJoinPresence: () => Promise<void>
   onLeavePresence: () => Promise<void>
-  onSyncMutedState: (muted: boolean) => Promise<void>
-  initiallyMuted: boolean
+  onSyncState: (state: CallMediaState) => Promise<void>
+  audio: CallAudioState
 }
 
 type CallAttempt = {
@@ -831,21 +834,36 @@ export function resetCallSessions(): void {
 }
 
 /** Snapshot before the SDK's unload handler disconnects the room. */
+function isDeafened({ target, identity }: CallAttempt): boolean {
+  const participants = target.kind === 'channel'
+    ? useVoiceStore.getState().participantsByChannel[target.id]
+    : target.kind === 'group'
+      ? useGroupStore.getState().voiceByGroup[target.id]
+      : useDmVoiceStore.getState().participantsByRoom[dmVoiceRoomKey(identity, target.id)]
+  return participants?.find(participant => normalizeIdentityKey(participant.userIdentity) === normalizeIdentityKey(identity))?.deafened ?? false
+}
+
+/** A new database connection owns no presence: claim it again and report the call as it is. */
+export async function reassertCallPresence(): Promise<void> {
+  const attempt = activeCall
+  if (!attempt?.room || installedRoom(attempt.target) !== attempt.room) return
+  const media = attempt.room.localParticipant
+  const deafened = isDeafened(attempt) // Read first: joining replaces the row.
+  await attempt.params.onJoinPresence()
+  await attempt.params.onSyncState({
+    muted: !media.isMicrophoneEnabled, deafened,
+    sharingScreen: media.isScreenShareEnabled, sharingCamera: media.isCameraEnabled,
+  })
+}
+
 export function prepareCallReload(): void {
   const attempt = activeCall
   const config = useServerConfigStore.getState().config
   if (!attempt?.room || attempt.room.state === ConnectionState.Disconnected || !config) return
   if (installedRoom(attempt.target) !== attempt.room) return
-  const target = attempt.target
-  const participants = target.kind === 'channel'
-    ? useVoiceStore.getState().participantsByChannel[target.id]
-    : target.kind === 'group'
-      ? useGroupStore.getState().voiceByGroup[target.id]
-      : useDmVoiceStore.getState().participantsByRoom[dmVoiceRoomKey(attempt.identity, target.id)]
-  const self = participants?.find(participant => normalizeIdentityKey(participant.userIdentity) === normalizeIdentityKey(attempt.identity))
   saveCallReload(attempt.target, {
     muted: !attempt.room.localParticipant.isMicrophoneEnabled,
-    deafened: self?.deafened ?? false,
+    deafened: isDeafened(attempt),
   }, attempt.identity, config)
   // Clear ownership before disconnect events fire. The old database socket's
   // server-side disconnect cleanup removes only its own presence rows.
@@ -993,8 +1011,13 @@ async function connectLiveKitWithPresence(params: ConnectLiveKitWithPresencePara
   const room = attempt.room
   assertCurrentCall(attempt)
 
-  if (params.initiallyMuted || !supportsMicrophoneCapture()) {
-    await params.onSyncMutedState(true).catch(() => undefined)
+  const report = (muted: boolean) => params.onSyncState({
+    muted, deafened: params.audio.deafened, sharingScreen: false, sharingCamera: false,
+  }).catch(() => undefined)
+  // Others see this person in the call from the first report on, so it is the last
+  // step: it has to match when this device stops showing "Connecting…".
+  if (params.audio.muted || !supportsMicrophoneCapture()) {
+    await report(true)
     assertCurrentCall(attempt)
     return room
   }
@@ -1004,12 +1027,12 @@ async function connectLiveKitWithPresence(params: ConnectLiveKitWithPresencePara
     // permission helper still stops any stream it eventually receives.
     await waitForCallStep(attempt, requestMicrophonePermission())
     assertCurrentCall(attempt)
-    await room.localParticipant.setMicrophoneEnabled(true)
+    await waitForCallStep(attempt, enableMicrophone(room, () => assertCurrentCall(attempt)))
     assertCurrentCall(attempt)
-    await params.onSyncMutedState(false).catch(() => undefined)
+    await report(false)
   } catch (error) {
     if (isCallCancelled(error)) throw error
-    await params.onSyncMutedState(true).catch(() => undefined)
+    await report(true)
     if (error instanceof Error && /(notallowederror|permission denied|permission dismissed)/i.test(error.message)) {
       console.warn(params.permissionDeniedWarning)
       assertCurrentCall(attempt)
@@ -1030,8 +1053,8 @@ export async function joinLiveKitVoice(channelId: number, audio: CallAudioState 
     micEnableWarning: 'Could not enable microphone automatically; joined voice in listen-only mode.',
     onJoinPresence: () => reducers.joinVoiceChannel(channelId),
     onLeavePresence: () => reducers.leaveVoiceChannel(channelId),
-    onSyncMutedState: (muted) => reducers.updateVoiceState(channelId, muted, audio.deafened, false, false),
-    initiallyMuted: audio.muted,
+    onSyncState: (s) => reducers.updateVoiceState(channelId, s.muted, s.deafened, s.sharingScreen, s.sharingCamera),
+    audio,
   })
 }
 
@@ -1048,8 +1071,8 @@ export async function joinLiveKitDmVoice(partnerIdentity: Identity, audio: CallA
     micEnableWarning: 'Could not enable microphone automatically; joined DM voice in listen-only mode.',
     onJoinPresence: () => reducers.joinDmVoice(partnerIdentity),
     onLeavePresence: () => reducers.leaveDmVoice(partnerIdentity),
-    onSyncMutedState: (muted) => reducers.updateDmVoiceState(partnerIdentity, muted, audio.deafened, false, false),
-    initiallyMuted: audio.muted,
+    onSyncState: (s) => reducers.updateDmVoiceState(partnerIdentity, s.muted, s.deafened, s.sharingScreen, s.sharingCamera),
+    audio,
   })
 }
 
@@ -1061,8 +1084,8 @@ export async function joinLiveKitGroupVoice(groupId: number, audio: CallAudioSta
     micEnableWarning: 'Could not enable microphone automatically; joined the group call in listen-only mode.',
     onJoinPresence: () => reducers.joinGroupVoice(groupId),
     onLeavePresence: () => reducers.leaveGroupVoice(groupId),
-    onSyncMutedState: (muted) => reducers.updateGroupVoiceState(groupId, muted, audio.deafened, false, false),
-    initiallyMuted: audio.muted,
+    onSyncState: (s) => reducers.updateGroupVoiceState(groupId, s.muted, s.deafened, s.sharingScreen, s.sharingCamera),
+    audio,
   })
 }
 
