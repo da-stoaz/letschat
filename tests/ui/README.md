@@ -94,3 +94,5 @@ Offline, every tile shows its name, "Can't load right now", Retry and Save, also
 in the narrow phone grid. Click **Storage is offline** to bring it back, then one
 Retry: all pictures of that message load. The others follow by themselves, after
 5 seconds at first and up to two minutes later. `?loading` shows the skeletons.
+Below the pictures, two composers send a simulated 1.2 GB file: bar, amount, speed
+and time left. After 20 seconds it stalls for 15 and says it waits for the connection.

@@ -329,12 +329,12 @@ export async function uploadSingleFile(
   const request = active.request
 
   onStage?.(file, 'uploading')
-  reportProgress(file, 0, onProgress)
   if (!active.uploaded) {
     if (request.mode === 'multipart') {
       await uploadMultipart(file, request, mimeType, onProgress)
     } else {
       if (!request.uploadUrl) throw new Error('Server did not return an upload URL.')
+      reportProgress(file, 0, onProgress)
       try {
         await uploadFileToStorage(file, request.uploadUrl, mimeType, (loaded) =>
           reportProgress(file, loaded, onProgress),
