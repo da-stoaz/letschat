@@ -45,6 +45,34 @@ jobs:
     needs: compatibility
     runs-on: ubuntu-latest
     environment: production
+    # One job per image, so a release waits for the slowest image, not for all
+    # of them in turn.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: core-api
+            context: ./core-api
+            file: ./core-api/Dockerfile
+            cache-scope: core-api
+          # Cold-archive replication worker (storage-tiering plan 2, Part A).
+          # Build context is the repo root, not ./archive-worker — the Dockerfile
+          # COPYs `archive-worker/...` paths so it needs the parent directory.
+          - image: archive-worker
+            context: .
+            file: ./archive-worker/Dockerfile
+            cache-scope: archive-worker
+          # Hosted web client. One generic image for every instance: the server
+          # address is written into /config.js at container start, not baked in.
+          - image: web
+            context: .
+            file: ./deploy/web/Dockerfile
+            cache-scope: web
+          - image: module
+            context: ./server
+            file: ./server/Dockerfile.module
+            # BuildKit's default scope name, where this image's cache already is.
+            cache-scope: buildkit
 
     steps:
       - uses: actions/checkout@v6
@@ -71,77 +99,34 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and push core-api image
-        uses: docker/build-push-action@v6
-        with:
-          context: ./core-api
-          file: ./core-api/Dockerfile
-          push: true
-          platforms: linux/amd64,linux/arm64
-          tags: |
-            ghcr.io/${{ github.repository_owner }}/letschat-core-api:latest
-            ghcr.io/${{ github.repository_owner }}/letschat-core-api:${{ steps.version.outputs.version }}
-            ghcr.io/${{ github.repository_owner }}/letschat-core-api:sha-${{ steps.sha.outputs.short }}
-          cache-from: type=gha,scope=core-api
-          cache-to: type=gha,scope=core-api,mode=max
-
-      # Cold-archive replication worker (storage-tiering plan 2, Part A). Build
-      # context is the repo root, not ./archive-worker — the Dockerfile COPYs
-      # `archive-worker/...` paths so it needs the parent directory.
-      - name: Build and push archive-worker image
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: ./archive-worker/Dockerfile
-          push: true
-          platforms: linux/amd64,linux/arm64
-          tags: |
-            ghcr.io/${{ github.repository_owner }}/letschat-archive-worker:latest
-            ghcr.io/${{ github.repository_owner }}/letschat-archive-worker:${{ steps.version.outputs.version }}
-            ghcr.io/${{ github.repository_owner }}/letschat-archive-worker:sha-${{ steps.sha.outputs.short }}
-          cache-from: type=gha,scope=archive-worker
-          cache-to: type=gha,scope=archive-worker,mode=max
-
-      # Hosted web client. One generic image for every instance: the server
-      # address is written into /config.js at container start, not baked in.
-      - name: Build and push web image
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: ./deploy/web/Dockerfile
-          push: true
-          platforms: linux/amd64,linux/arm64
-          tags: |
-            ghcr.io/${{ github.repository_owner }}/letschat-web:latest
-            ghcr.io/${{ github.repository_owner }}/letschat-web:${{ steps.version.outputs.version }}
-            ghcr.io/${{ github.repository_owner }}/letschat-web:sha-${{ steps.sha.outputs.short }}
-          cache-from: type=gha,scope=web
-          cache-to: type=gha,scope=web,mode=max
-
+      # The module image only packages the WASM file built here.
       - uses: dtolnay/rust-toolchain@stable
+        if: matrix.image == 'module'
         with:
           targets: wasm32-unknown-unknown
 
       - uses: swatinem/rust-cache@v2
+        if: matrix.image == 'module'
         with:
           workspaces: ./server -> target
 
       - name: Build SpacetimeDB module (WASM)
+        if: matrix.image == 'module'
         run: cargo build --manifest-path server/Cargo.toml --target wasm32-unknown-unknown --release
 
-      - name: Build and push module image
+      - name: Build and push ${{ matrix.image }} image
         uses: docker/build-push-action@v6
         with:
-          context: ./server
-          file: ./server/Dockerfile.module
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
           push: true
           platforms: linux/amd64,linux/arm64
           tags: |
-            ghcr.io/${{ github.repository_owner }}/letschat-module:latest
-            ghcr.io/${{ github.repository_owner }}/letschat-module:${{ steps.version.outputs.version }}
-            ghcr.io/${{ github.repository_owner }}/letschat-module:sha-${{ steps.sha.outputs.short }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+            ghcr.io/${{ github.repository_owner }}/letschat-${{ matrix.image }}:latest
+            ghcr.io/${{ github.repository_owner }}/letschat-${{ matrix.image }}:${{ steps.version.outputs.version }}
+            ghcr.io/${{ github.repository_owner }}/letschat-${{ matrix.image }}:sha-${{ steps.sha.outputs.short }}
+          cache-from: type=gha,scope=${{ matrix.cache-scope }}
+          cache-to: type=gha,scope=${{ matrix.cache-scope }},mode=max
 
   # One draft for every platform build. When each build created the release
   # itself, two finishing together split 1.6.6 into two drafts.
@@ -208,9 +193,14 @@ jobs:
           - platform: windows-latest
             rust-targets: ""
             tauri-args: ""
+            # Both Windows builds run on the same kind of runner and would share
+            # one Rust cache. Whichever finishes first saves only its own crates,
+            # and the other compiles everything again in every release.
+            cache-key: windows-x64
           - platform: windows-latest
             rust-targets: aarch64-pc-windows-msvc
             tauri-args: --target aarch64-pc-windows-msvc
+            cache-key: windows-arm64
           - platform: ubuntu-22.04
             rust-targets: ""
             tauri-args: ""
@@ -231,6 +221,7 @@ jobs:
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: ./src-tauri -> target
+          key: ${{ matrix.cache-key }}
 
       - name: Install Linux dependencies
         if: matrix.platform == 'ubuntu-22.04'
