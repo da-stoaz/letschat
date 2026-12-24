@@ -695,6 +695,7 @@ those on a network share.
 1. On the NAS, create an empty folder, share it over NFS and give the server's
    IP, and only that, read and write access: NFS has no password and no
    encryption. "Squash all users" is fine.
+   `showmount -e <NAS IP>` (package `nfs-common`) prints the path for `NAS_PATH`.
 2. Next to your other Compose files, download the overlay from the release you run:
 
    ```bash
@@ -718,6 +719,10 @@ chat and calls keep working. If the copy fails, MinIO stays stopped and
 again, or remove the overlay from `COMPOSE_FILE` to return to the local files.
 Later starts skip the copy: the marker `.letschat-files` in the NAS folder
 records that it is done.
+
+The admin dashboard then shows "Files are stored on: NAS (address)". It names the
+configured NAS and doesn't check its health. The address is a tag on the MinIO
+bucket, which `minio-init` sets on every `docker compose up -d`.
 
 **Freeing the local disk.** The originals stay in the `minio_data` volume. Once
 old and new attachments open, delete them (the prefix is your project name,
@@ -746,7 +751,12 @@ the NAS stay.
 
 **Going back.** Removing the overlay returns to the local volume, which lacks
 everything uploaded since the move. Copy the NAS folder back into it first if you
-need those files.
+need those files. The dashboard then still names the NAS, because its tag was
+copied too; remove it once MinIO runs on the local volume:
+
+```bash
+docker compose exec minio sh -c 'mc alias set s http://localhost:44390 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" && mc tag remove s/letschat-files'
+```
 
 **NFS version.** NFS 3 is the default because practically every NAS offers it.
 For a NAS with NFS 4 only, set `NAS_NFS_OPTIONS=nfsvers=4.1,hard,noatime`;

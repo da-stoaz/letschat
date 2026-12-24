@@ -43,6 +43,10 @@ def check_merge():
         config = json.loads(render(files, track, **nas).stdout)
         mounts = [(volume["source"], volume["target"]) for volume in config["services"]["minio"]["volumes"]]
         assert mounts == [("minio_nas", "/data")], mounts
+        # A changed core-api would be recreated, and stay down until the copy is done.
+        base = json.loads(render(files[:-1], track).stdout)["services"]
+        changed = {name for name, service in config["services"].items() if service != base.get(name)}
+        assert changed == {"minio", "minio-init", "files-to-nas"}, changed
     for missing in nas:
         result = render([BASE, NAS], **{key: value for key, value in nas.items() if key != missing})
         assert result.returncode and f"Set {missing}" in result.stderr, result.stderr
@@ -115,6 +119,8 @@ def main():
             assert on_nas("cat /export/used/photo.jpg") == "holiday\n"
             print("Goes back to the local files ✓")
 
+            assert "nas" not in mc("mc tag list --json s/letschat-files || true")
+
             # A copy that was interrupted continues.
             on_nas("touch /export/letschat/.letschat-copying; mkdir /export/letschat/letschat-files; chown -R 977:988 /export/letschat")
             compose([BASE, NAS], "up", "-d", **share)
@@ -123,6 +129,10 @@ def main():
                "mc cp /tmp/big s/letschat-files/big; [ \"$(mc cat s/letschat-files/big | sha256sum)\" = \"$(sha256sum < /tmp/big)\" ]")
             assert "new.txt" in on_nas("ls /export/letschat/letschat-files")
             print("Old files are copied, new ones land on the NAS ✓")
+
+            # The admin dashboard reads the address from this tag.
+            mc(f"for i in $(seq 30); do case \"$(mc tag list s/letschat-files 2>/dev/null)\" in *{host}*) exit 0;; esac; sleep 1; done; exit 1")
+            print("The bucket says which NAS it is on ✓")
 
             compose([BASE, NAS], "down", **share)
             compose([BASE, NAS], "up", "-d", **share)

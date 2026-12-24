@@ -45,6 +45,10 @@ public sealed class MinioMultipartSmokeTests
         await admin.PutBucketAsync(bucket);
         try
         {
+            Assert.Null(await storage.GetNasHostAsync(CancellationToken.None));
+            await admin.PutBucketTaggingAsync(bucket, [new() { Key = "nas", Value = "192.168.1.50" }]);
+            Assert.Equal("192.168.1.50", await storage.GetNasHostAsync(CancellationToken.None));
+
             uploadId = await storage.InitiateMultipartAsync(key, "application/octet-stream", CancellationToken.None);
             var first = new byte[5 * 1024 * 1024];
             var second = new byte[1024 * 1024];

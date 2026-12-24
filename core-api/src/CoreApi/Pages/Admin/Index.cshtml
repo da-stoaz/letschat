@@ -66,6 +66,7 @@
             }
             <dl class="dashboard-settings"><dt>Confirmed files</dt><dd>@Model.StoredFiles.ToString("N0") · @IndexModel.Bytes(Model.StoredBytes)</dd><dt>Pending reservations</dt><dd>@Model.PendingUploads.ToString("N0") · @IndexModel.Bytes(Model.ReservedBytes)</dd></dl>
         }
+        <dl class="dashboard-settings"><dt>Files are stored on</dt><dd>@Model.FilesLocation</dd></dl>
         <h3 class="dashboard-subheading">Limits</h3>
         <dl class="dashboard-settings">
             <dt>Whole installation</dt><dd>@IndexModel.Limit(Model.Settings.InstanceStorageLimitMiB)</dd>

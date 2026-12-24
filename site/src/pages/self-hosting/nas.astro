@@ -40,8 +40,10 @@ import { GITHUB_REPO } from "@/lib/site";
         address to read and write. If you're asked about "squash", mapping all users is fine.
       </p>
       <Callout type="tip" title="UniFi UNAS">
-        Create a shared drive and add your server's IP to its NFS access; UniFi calls the matching squash setting
-        Collaborative Mode. The path is <code>/var/nfs/shared/</code> plus the drive's name. See{" "}
+        Create a shared drive. Then open Settings → Services → NFS, choose NFSv3, add your server's IP and
+        give it Read & Write on that drive with squash set to Collaborative. On the server, install{" "}
+        <code>nfs-common</code> and run <code>showmount -e</code> with your NAS's IP: the path printed for
+        that drive is your <code>NAS_PATH</code>. See{" "}
         <a class="link" href="https://help.ui.com/hc/en-us/articles/26277250895895-Accessing-Your-UniFi-Drive-from-Linux-Desktop-Using-NFS" target="_blank" rel="noopener">Ubiquiti's NFS guide</a>.
       </Callout>
       <Callout type="warning" title="Allow only your server">
@@ -72,7 +74,10 @@ NAS_PATH=/var/nfs/shared/letschat`} />
         The first start copies your existing files to the NAS. Attachments are unavailable until the
         copy is done; chat and calls keep working. Later starts skip it.
       </p>
-      <p class="guide-prose">Then open an old attachment and upload a new one. If something is wrong, this says what:</p>
+      <p class="guide-prose">
+        Then open an old attachment and upload a new one. The admin dashboard now names your NAS under
+        "Files are stored on". If something is wrong, this says what:
+      </p>
       <CodeBlock label="terminal" code={`docker compose logs files-to-nas`} />
       <Callout type="note" title="Changed your mind?">
         Remove the NAS file from <code>COMPOSE_FILE</code> and run <code>docker compose up -d</code>. Your

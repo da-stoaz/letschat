@@ -11,7 +11,8 @@ namespace CoreApi.Pages.Admin;
 [Authorize(Roles = DbInitializer.AdminRole)]
 public sealed class IndexModel(
     UserManager<ApplicationUser> users, AppDbContext db,
-    SystemConfigService config, StorageInventoryState inventory, VersionInfo version) : PageModel
+    SystemConfigService config, StorageInventoryState inventory, VersionInfo version,
+    StorageService storage, ILogger<IndexModel> logger) : PageModel
 {
     public string? ComposeWarning => version.ComposeWarning;
     public Dictionary<AccountStatus, int> Accounts { get; private set; } = [];
@@ -28,6 +29,8 @@ public sealed class IndexModel(
     public bool InventoryReady => inventory.IsReady;
     public SystemConfig Settings => config.Current;
     public DateTime UpdatedAt { get; private set; }
+    /// <summary>Where MinIO keeps the files, as configured. Not a health check of the NAS.</summary>
+    public string FilesLocation { get; private set; } = "";
     public decimal StoragePercent => Settings.InstanceStorageLimitMiB > 0
         ? (StoredBytes + (decimal)ReservedBytes) / (Settings.InstanceStorageLimitMiB * 1048576m) * 100 : 0;
 
@@ -71,6 +74,23 @@ public sealed class IndexModel(
             StoredBytes = await db.ConfirmedUploads.SumAsync(u => u.FileSize + u.VideoBytes);
             PendingUploads = await db.PendingUploads.CountAsync();
             ReservedBytes = await db.PendingUploads.SumAsync(u => u.FileSize);
+        }
+        FilesLocation = await FindFilesLocationAsync();
+    }
+
+    private async Task<string> FindFilesLocationAsync()
+    {
+        // The dashboard must open while MinIO is stopped or waiting for its NAS.
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(HttpContext?.RequestAborted ?? default);
+        timeout.CancelAfter(TimeSpan.FromSeconds(2));
+        try
+        {
+            return await storage.GetNasHostAsync(timeout.Token) is { } host ? $"NAS ({host})" : "This server";
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not ask MinIO where the files are stored");
+            return "Unknown, file storage is not responding";
         }
     }
 }
