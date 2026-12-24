@@ -1,0 +1,129 @@
+---
+import PageLayout from "@/layouts/PageLayout.astro";
+import CodeBlock from "@/components/CodeBlock.astro";
+import Callout from "@/components/Callout.astro";
+import GuideToc from "@/components/GuideToc.astro";
+import { GITHUB_REPO } from "@/lib/site";
+---
+
+<PageLayout
+  title="Store LetsChat Files on a NAS"
+  description="Keep LetsChat's uploaded files on a UniFi, Synology or other NAS over NFS instead of your server's disk. Existing files are copied for you."
+  active="self-hosting"
+  heading="Files on a NAS"
+  parent={{ href: "/self-hosting", label: "Self-hosting" }}
+>
+  <p slot="lead">
+    Keep uploaded files on your NAS instead of the server's disk. One extra Compose file, three lines
+    in <code>.env</code>, and the files you already have are copied for you.
+  </p>
+
+  <div class="lg:grid lg:grid-cols-[minmax(0,1fr)_15rem] lg:gap-10">
+  <section class="space-y-7 min-w-0">
+    <article class="step-card p-7 space-y-4">
+      <h2 class="text-2xl font-semibold tracking-tight">Before you start</h2>
+      <ul class="list-disc pl-5 guide-prose space-y-1.5">
+        <li>A running LetsChat server, set up with either path or behind your own proxy.</li>
+        <li>A NAS on the same network that offers NFS: UniFi, Synology, QNAP, TrueNAS and most others.</li>
+        <li>A fixed IP address for the NAS, set as a DHCP reservation in your router.</li>
+      </ul>
+      <p class="guide-prose">
+        Attachments, avatars and video files move to the NAS. Messages and accounts stay on the server,
+        because databases need a local disk.
+      </p>
+    </article>
+
+    <article class="step-card p-7 space-y-4">
+      <div class="step-head"><span class="step-num">1</span><h2 class="text-2xl font-semibold tracking-tight">Share an empty folder</h2></div>
+      <p class="guide-prose">
+        On the NAS, create a folder only for LetsChat, turn on NFS for it, and allow your server's IP
+        address to read and write. If you're asked about "squash", mapping all users is fine.
+      </p>
+      <Callout type="tip" title="UniFi UNAS">
+        Create a shared drive. Then open Settings → Services → NFS, choose NFSv3, add your server's IP and
+        give it Read & Write on that drive with squash set to Collaborative. On the server, install{" "}
+        <code>nfs-common</code> and run <code>showmount -e</code> with your NAS's IP: the path printed for
+        that drive is your <code>NAS_PATH</code>. See{" "}
+        <a class="link" href="https://help.ui.com/hc/en-us/articles/26277250895895-Accessing-Your-UniFi-Drive-from-Linux-Desktop-Using-NFS" target="_blank" rel="noopener">Ubiquiti's NFS guide</a>.
+      </Callout>
+      <Callout type="warning" title="Allow only your server">
+        NFS has no password and no encryption. Anyone at an allowed address can read the files, so
+        don't open the share to the whole network.
+      </Callout>
+    </article>
+
+    <article class="step-card p-7 space-y-4">
+      <div class="step-head"><span class="step-num">2</span><h2 class="text-2xl font-semibold tracking-tight">Add the NAS file</h2></div>
+      <p class="guide-prose">On the server, in your <code>letschat</code> folder:</p>
+      <CodeBlock label="terminal" code={`wget https://github.com/${GITHUB_REPO}/releases/latest/download/docker-compose.prod.nas.yml`} />
+      <p class="guide-prose">
+        In <code>.env</code>, add the file to the end of the <code>COMPOSE_FILE</code> line you already
+        have, then add your NAS's IP and path:
+      </p>
+      <CodeBlock label=".env" code={`# "tunnel" is "caddy" on the Caddy path
+COMPOSE_FILE=docker-compose.prod.base.yml:docker-compose.prod.tunnel.yml:docker-compose.prod.nas.yml
+
+NAS_HOST=192.168.1.50
+NAS_PATH=/var/nfs/shared/letschat`} />
+    </article>
+
+    <article class="step-card p-7 space-y-4">
+      <div class="step-head"><span class="step-num">3</span><h2 class="text-2xl font-semibold tracking-tight">Start it</h2></div>
+      <CodeBlock label="terminal" code={`docker compose up -d`} />
+      <p class="guide-prose">
+        The first start copies your existing files to the NAS. Attachments are unavailable until the
+        copy is done; chat and calls keep working. Later starts skip it.
+      </p>
+      <p class="guide-prose">
+        Then open an old attachment and upload a new one. The admin dashboard now names your NAS under
+        "Files are stored on". If something is wrong, this says what:
+      </p>
+      <CodeBlock label="terminal" code={`docker compose logs files-to-nas`} />
+      <Callout type="note" title="Changed your mind?">
+        Remove the NAS file from <code>COMPOSE_FILE</code> and run <code>docker compose up -d</code>. Your
+        original files are still on the server, but files uploaded since the move are only on the NAS.
+      </Callout>
+    </article>
+
+    <article class="step-card p-7 space-y-4">
+      <div class="step-head"><span class="step-num">4</span><h2 class="text-2xl font-semibold tracking-tight">Free the space on the server</h2></div>
+      <p class="guide-prose">
+        The originals are kept until you delete them. Once everything opens, and you have a backup,
+        look up the volume's name and remove it:
+      </p>
+      <CodeBlock label="terminal" code={`docker volume ls -q | grep minio_data      # e.g. letschat_minio_data
+
+docker compose down
+docker volume rm letschat_minio_data
+docker compose up -d`} />
+    </article>
+
+    <article class="step-card p-7 space-y-4">
+      <h2 class="text-2xl font-semibold tracking-tight">When the NAS is off</h2>
+      <p class="guide-prose">
+        Uploads and downloads wait and continue when the NAS is back. Nothing is written to the server's
+        disk instead.
+      </p>
+      <p class="guide-prose">
+        After a power cut the server may start before the NAS, and file storage then stays off. Run{" "}
+        <code>docker compose up -d</code> again, or let the server do it five minutes after every start:
+      </p>
+      <CodeBlock label="crontab -e" code={`@reboot sleep 300 && cd ~/letschat && docker compose up -d`} />
+      <Callout type="warning" title="Back up the NAS folder">
+        It now holds the only copy of new files, and RAID is not a backup. MinIO doesn't guarantee
+        consistency on network storage, so let nothing else write to this folder.
+      </Callout>
+      <p class="guide-prose text-sm">
+        Moving to another NAS or folder, or a NAS with NFS 4 only? See{" "}
+        <a class="link" href={`https://github.com/${GITHUB_REPO}/blob/main/docs/DEPLOYMENT.md#files-on-a-nas`}>Files on a NAS</a>{" "}
+        in the deployment docs.
+      </p>
+    </article>
+  </section>
+  <GuideToc />
+  </div>
+
+  <div class="flex items-center justify-between pt-4 border-t border-border text-sm">
+    <a href="/self-hosting" class="text-muted-foreground hover:text-foreground transition-colors">← Back to overview</a>
+  </div>
+</PageLayout>

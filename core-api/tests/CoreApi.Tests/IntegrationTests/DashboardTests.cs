@@ -20,6 +20,8 @@ public sealed class DashboardTests
         Assert.Equal(14, page.Signups.Count);
         Assert.All(page.Signups, day => Assert.Equal(0, day.Count));
         Assert.Empty(page.RecentActivity);
+        // No MinIO here: the dashboard still opens.
+        Assert.StartsWith("Unknown", page.FilesLocation);
 
         var today = DateTime.UtcNow.Date;
         db.Users.AddRange(

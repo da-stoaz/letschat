@@ -1,5 +1,6 @@
-import { ImageIcon } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
+import { downloadAttachment } from '@/lib/attachmentDownload'
+import { ImageUnavailable } from './ImageUnavailable'
 import { LazyImage } from './LazyImage'
 import { cn } from '@/lib/utils'
 
@@ -15,6 +16,7 @@ type AttachmentImageGridProps = {
   items: AttachmentImageGridItem[]
   onOpen: (index: number) => void
   onRetry: (storageKey: string) => void
+  onImageError: (storageKey: string) => void
 }
 
 function tileClassName(total: number, index: number): string {
@@ -26,7 +28,7 @@ function tileClassName(total: number, index: number): string {
   )
 }
 
-export function AttachmentImageGrid({ items, onOpen, onRetry }: AttachmentImageGridProps) {
+export function AttachmentImageGrid({ items, onOpen, onRetry, onImageError }: AttachmentImageGridProps) {
   return (
     <div className="rounded-lg border border-border/70 bg-muted/20 p-1.5">
       <div className="mb-1 flex items-center justify-between px-1">
@@ -39,33 +41,24 @@ export function AttachmentImageGrid({ items, onOpen, onRetry }: AttachmentImageG
             key={item.storageKey}
             className={tileClassName(items.length, index)}
           >
-            {item.url ? (
+            {item.error ? (
+              <ImageUnavailable
+                fileName={item.fileName}
+                // They usually fail together, so one Retry reloads them all.
+                onRetry={() => items.filter((other) => other.error).forEach((other) => onRetry(other.storageKey))}
+                onSave={item.url ? () => void downloadAttachment({ url: item.url!, fileName: item.fileName }).catch(() => {}) : undefined}
+              />
+            ) : item.url ? (
               <button type="button" className="h-full w-full" onClick={() => onOpen(index)} aria-label={`Preview ${item.fileName}`}>
               <LazyImage
                 src={item.url}
                 alt={item.fileName}
                 className="h-full w-full object-cover transition-[opacity,transform] duration-150 group-hover:scale-[1.015]"
+                onError={() => onImageError(item.storageKey)}
               />
               </button>
-            ) : item.loading ? (
-              <Skeleton aria-label={`Loading ${item.fileName}`} className="absolute inset-0 rounded-none motion-reduce:animate-none" />
             ) : (
-              <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-3 text-center">
-                <ImageIcon className="size-4 text-muted-foreground" />
-                <p className="line-clamp-2 text-xs text-muted-foreground">{item.error ?? 'Image unavailable'}</p>
-                {item.error ? (
-                  <button
-                    type="button"
-                    onClick={(event) => {
-                      event.stopPropagation()
-                      onRetry(item.storageKey)
-                    }}
-                    className="rounded border border-border/70 px-2 py-0.5 text-[11px] text-foreground"
-                  >
-                    Retry
-                  </button>
-                ) : null}
-              </div>
+              <Skeleton aria-label={`Loading ${item.fileName}`} className="absolute inset-0 rounded-none motion-reduce:animate-none" />
             )}
           </div>
         ))}

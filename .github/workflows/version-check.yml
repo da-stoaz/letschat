@@ -40,7 +40,8 @@ jobs:
           non_app='(^site/)|(^tests/)|(^livekit/)|(^deploy/(caddy|examples)/)|(^\.claude/)|(^\.agents/)|(^graphify-out/)|(^docker-compose)|(^\.env.*\.example$)|(^\.github/)|(^\.gitignore$)|(^LICENSE$)|(^skills-lock\.json$)|(\.md$)'
 
           # Operators find out about new Compose files from core-api's revision warning.
-          if echo "$changed" | grep -qE '^docker-compose\.prod\.' \
+          # A file this PR adds is on no server yet, so it needs no warning.
+          if git diff --name-only --diff-filter=a FETCH_HEAD | grep -qE '^docker-compose\.prod\.' \
              && [ "$(git show FETCH_HEAD:docker-compose.prod.base.yml | grep LETSCHAT_COMPOSE_REVISION)" = "$(grep LETSCHAT_COMPOSE_REVISION docker-compose.prod.base.yml)" ]; then
             echo "::error file=docker-compose.prod.base.yml::A production Compose file changed: raise LETSCHAT_COMPOSE_REVISION here and VersionInfo.ComposeRevision together."
             exit 1
@@ -113,7 +114,7 @@ jobs:
             $(grep -oE 'LETSCHAT_COMPOSE_REVISION: "[0-9]+"' docker-compose.prod.base.yml | grep -oE '[0-9]+') \
             $(grep -oE 'ComposeRevision = [0-9]+' core-api/src/CoreApi/Services/VersionInfo.cs | grep -oE '[0-9]+')
           for image in livekit/livekit-server pgsty/silo pgsty/mc; do
-            same "$image" $(grep -hoE "$image:[^\"[:space:]]+" docker-compose.prod.base.yml docker-compose.dev.yml .github/compose.backend-tests.yml | sed 's/.*://')
+            same "$image" $(grep -hoE "$image:[^\"[:space:]]+" docker-compose.prod.base.yml docker-compose.prod.nas.yml docker-compose.dev.yml .github/compose.backend-tests.yml | sed 's/.*://')
           done
           exit $fail
 

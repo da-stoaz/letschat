@@ -36,6 +36,7 @@ const mistakes = [
   ["Browser or desktop can't upload or download files", "<code>MINIO_CORS_ALLOW_ORIGIN</code> narrowed to one origin", "Set it back to <code>*</code>. The desktop app's origin is <code>tauri://localhost</code>, not the web one"],
   ["Upload/download errors", "Wrong <code>MINIO_PUBLIC_ENDPOINT</code>", "Set it to the public <code>https://files…</code> endpoint clients can reach"],
   ["Upload part fails with <code>413</code> (tunnel)", "Cloudflare caps each proxied request body at 100 MB (Free/Pro)", "Keep the multipart part size at or below 90 MiB in the admin panel. Older clients send one PUT and stay subject to the cap"],
+  ["Files stopped loading after a restart (NAS)", "The server started before the NAS", "Run <code>docker compose up -d</code>; see <a href=\"/self-hosting/nas#when-the-nas-is-off\">When the NAS is off</a>"],
   ["Caddy certificate issuance fails", "Cloudflare proxy enabled, or 80/443 closed", "Use DNS-only records and open <code>80/tcp</code> and <code>443/tcp</code>"],
   ["LiveKit setup fails immediately", "Wrong signalling scheme (<code>ws://</code> vs <code>wss://</code>)", "Both paths use <code>wss://lk…</code>; plain <code>ws://</code> is dev-only"],
   ["SpacetimeDB connect timeout", "<code>module-init</code> failed or SpacetimeDB not yet healthy", "Check <code>docker logs letschat-module-init</code>; it retries automatically"],
@@ -73,6 +74,10 @@ const mistakes = [
         </a>
       ))}
     </div>
+    <Callout type="tip" title="Files on a NAS">
+      Uploaded files can live on your NAS instead of the server's disk, from the start or later:{" "}
+      <a href="/self-hosting/nas" class="text-foreground underline underline-offset-4">Files on a NAS</a>.
+    </Callout>
     <Callout type="note" title="Upgrading an existing server?">
       Check <a href="/breaking-changes" class="text-foreground underline underline-offset-4">Breaking Changes</a> first
       for anything you need to migrate.

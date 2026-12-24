@@ -53,7 +53,7 @@ const paths = [
 const data = [
   { what: "Accounts, email addresses, password hashes, sessions", where: "PostgreSQL", note: "Passwords are hashed with Argon2id." },
   { what: "Spaces, channels, messages, DMs, friends, presence", where: "SpacetimeDB", note: "With an archive copy in PostgreSQL." },
-  { what: "Files, avatars, space icons", where: "MinIO", note: "Private. Links are signed and expire." },
+  { what: "Files, avatars, space icons", where: "MinIO", note: "Private. Links are signed and expire. Can be kept on a NAS." },
   { what: "Voice, video, screen shares", where: "Nowhere", note: "LiveKit relays them live. Nothing is recorded." },
   { what: "Audio devices, volumes, notification settings", where: "Your device", note: "Kept by the app, not sent to the server." },
 ];

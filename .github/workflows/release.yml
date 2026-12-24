@@ -192,7 +192,7 @@ jobs:
         run: |
           for track in caddy tunnel; do cp ".env.production.$track.example" "$RUNNER_TEMP/$track.env"; done
           gh release upload "v$(jq -r .version package.json)" --repo "$GITHUB_REPOSITORY" --clobber \
-            docker-compose.prod.base.yml docker-compose.prod.caddy.yml docker-compose.prod.tunnel.yml \
+            docker-compose.prod.base.yml docker-compose.prod.caddy.yml docker-compose.prod.tunnel.yml docker-compose.prod.nas.yml \
             "$RUNNER_TEMP/caddy.env" "$RUNNER_TEMP/tunnel.env"
 
   build-tauri:

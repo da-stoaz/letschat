@@ -212,6 +212,24 @@ public sealed class StorageService : IDisposable
             Protocol = _internalHttp ? Protocol.HTTP : Protocol.HTTPS,
         });
 
+    /// <summary>
+    /// Address of the NAS MinIO keeps its files on, or <c>null</c> for the server's
+    /// own disk. docker-compose.prod.nas.yml writes it as a tag on the bucket.
+    /// </summary>
+    public async Task<string?> GetNasHostAsync(CancellationToken ct)
+    {
+        try
+        {
+            var response = await _internal.GetBucketTaggingAsync(
+                new GetBucketTaggingRequest { BucketName = _bucket }, ct);
+            return response.TagSet?.FirstOrDefault(tag => tag.Key == "nas")?.Value;
+        }
+        catch (AmazonS3Exception ex) when (ex.ErrorCode == "NoSuchTagSet")
+        {
+            return null;
+        }
+    }
+
     public async Task PutObjectAsync(string storageKey, byte[] body, string contentType, CancellationToken ct)
     {
         using var stream = new MemoryStream(body);

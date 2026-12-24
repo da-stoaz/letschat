@@ -19,6 +19,7 @@ type AttachmentImageLightboxProps = {
   images: PreviewImage[]
   initialIndex: number | null
   onClose: () => void
+  onImageError: (storageKey: string) => void
 }
 
 const MAX_SCALE = 4
@@ -41,7 +42,7 @@ function IconButton({ label, className, ...props }: { label: string } & Componen
  * a swipe moves between them with native physics; a swipe down, Escape, or a
  * click beside the image closes it. Pinch, wheel or double-tap zooms.
  */
-export function AttachmentImageLightbox({ images, initialIndex, onClose }: AttachmentImageLightboxProps) {
+export function AttachmentImageLightbox({ images, initialIndex, onClose, onImageError }: AttachmentImageLightboxProps) {
   const reducedMotion = useReducedMotion()
   const animationTime = reducedMotion ? 0 : 200
   const count = images.length
@@ -99,7 +100,7 @@ export function AttachmentImageLightbox({ images, initialIndex, onClose }: Attac
   const imageBox = 'flex size-full items-center justify-center'
   const imagePadding = { padding: '0.5rem var(--image-inset-x)' }
   const renderImage = (image: PreviewImage) => (
-    <img src={image.url ?? undefined} alt={image.fileName} draggable={false} className="max-h-full max-w-full select-none object-contain" />
+    <img src={image.url ?? undefined} alt={image.fileName} draggable={false} onError={() => onImageError(image.storageKey)} className="max-h-full max-w-full select-none object-contain" />
   )
   const placeholder = (image: PreviewImage): ReactNode => image.loading
     ? <Loader2Icon className="size-6 animate-spin text-white/60" aria-label="Loading image" />
@@ -193,7 +194,7 @@ export function AttachmentImageLightbox({ images, initialIndex, onClose }: Attac
           >
             {images.map((image, index) => (
               <div key={image.storageKey} data-slide className={cn('relative size-full shrink-0 snap-center snap-always [--image-inset-x:0.5rem]', count > 1 && 'pointer-fine:[--image-inset-x:4rem]')}>
-                {!image.url ? (
+                {!image.url || image.error ? (
                   <div className={imageBox} style={imagePadding}>{placeholder(image)}</div>
                 ) : index === current ? (
                   <TransformWrapper
@@ -245,7 +246,7 @@ export function AttachmentImageLightbox({ images, initialIndex, onClose }: Attac
                   onClick={() => go(index)}
                   className={cn('size-11 shrink-0 overflow-hidden rounded-md opacity-45 outline-none transition-opacity hover:opacity-80 focus-visible:ring-2 focus-visible:ring-white',
                     index === current && 'opacity-100 ring-2 ring-white')}>
-                  {image.url ? <img src={image.url} alt="" draggable={false} loading="lazy" className="size-full object-cover" /> : <span className="block size-full bg-white/10" />}
+                  {image.url && !image.error ? <img src={image.url} alt="" draggable={false} loading="lazy" className="size-full object-cover" /> : <span className="block size-full bg-white/10" />}
                 </button>
               ))}
             </div>

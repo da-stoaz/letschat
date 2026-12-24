@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { DownloadIcon, ExternalLinkIcon, FileIcon, ImageIcon, ImageOffIcon, Loader2Icon, MusicIcon, PlayIcon, VideoIcon, XIcon } from 'lucide-react'
+import { DownloadIcon, ExternalLinkIcon, FileIcon, Loader2Icon, MusicIcon, PlayIcon, VideoIcon, XIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { ImageUnavailable } from './ImageUnavailable'
 import { LazyImage } from './LazyImage'
 import { downloadAttachment } from '@/lib/attachmentDownload'
 import type { ChatMessageAttachment } from '@/types/attachments'
@@ -19,6 +20,7 @@ type AttachmentListItemProps = {
   resolution: AttachmentResolution
   thumbnailUrl?: string | null
   onRetry: (storageKey: string) => void
+  onImageError: (storageKey: string) => void
   onOpenImage: (image: { url: string; fileName: string }) => void
   onOpenPdf: (pdf: { url: string; fileName: string }) => void
   onOpenText: (text: { url: string; fileName: string }) => void
@@ -31,7 +33,7 @@ function isPdfAttachment(attachment: ChatMessageAttachment): boolean {
   return attachment.storageKey.toLowerCase().endsWith('.pdf')
 }
 
-export function AttachmentListItem({ originId, attachment, resolution, thumbnailUrl, onRetry, onOpenImage, onOpenPdf, onOpenText }: AttachmentListItemProps) {
+export function AttachmentListItem({ originId, attachment, resolution, thumbnailUrl, onRetry, onImageError, onOpenImage, onOpenPdf, onOpenText }: AttachmentListItemProps) {
   const cancelDownloadRef = useRef<(() => Promise<void>) | null>(null)
   const [isSaving, setIsSaving] = useState(false)
   const canOpen = Boolean(resolution.url)
@@ -70,7 +72,7 @@ export function AttachmentListItem({ originId, attachment, resolution, thumbnail
   const kind = getAttachmentKind(attachment.mimeType)
   const isPdf = isPdfAttachment(attachment)
   const isText = kind === 'file' && isTextAttachment(attachment.mimeType, attachment.fileName)
-  const hasPreview = kind === 'image' || kind === 'video' || isPdf || isText
+  const hasPreview = kind === 'video' || isPdf || isText
   const hasDownloadProgress = isSaving && downloadProgressFraction !== null
   const downloadPercent = hasDownloadProgress ? Math.round(downloadProgressFraction * 100) : null
   const saveLabel = isSaving ? (downloadPercent !== null ? `Saving ${downloadPercent}%` : 'Saving…') : 'Save'
@@ -104,7 +106,6 @@ export function AttachmentListItem({ originId, attachment, resolution, thumbnail
   }
 
   const renderKindIcon = () => {
-    if (kind === 'image') return <ImageIcon className="size-4 text-muted-foreground" />
     if (kind === 'video') return <VideoIcon className="size-4 text-muted-foreground" />
     if (kind === 'audio') return <MusicIcon className="size-4 text-muted-foreground" />
     return <FileIcon className="size-4 text-muted-foreground" />
@@ -114,8 +115,12 @@ export function AttachmentListItem({ originId, attachment, resolution, thumbnail
     <div className={cn('max-w-full', !isMedia && 'rounded-lg border border-border/70 bg-muted/20 p-1')} style={kind === 'video' ? { width: videoSize(aspectRatio, 60).width } : undefined}>
       {kind === 'image' ? (
         // Placeholder size until the image arrives, then the image's own shape.
-        <div className={cn('group/media relative max-w-full', imageLoaded && resolution.url ? 'w-fit' : !resolution.error && 'h-72 w-72')}>
-          {resolution.error ? null : (
+        <div className={cn('group/media relative max-w-full', imageLoaded && resolution.url && !resolution.error ? 'w-fit' : 'h-72 w-72')}>
+          {resolution.error ? (
+            <div className="size-full overflow-hidden rounded-lg border border-border/60">
+              <ImageUnavailable fileName={attachment.fileName} onRetry={() => onRetry(attachment.storageKey)} onSave={canOpen && !isSaving ? () => void save() : undefined} />
+            </div>
+          ) : (
             <button
               type="button"
               disabled={!canOpen}
@@ -124,12 +129,11 @@ export function AttachmentListItem({ originId, attachment, resolution, thumbnail
               className="relative flex size-full cursor-zoom-in overflow-hidden rounded-lg focus-visible:outline-2 focus-visible:outline-ring"
               onClick={() => resolution.url && onOpenImage({ url: resolution.url, fileName: attachment.fileName })}
             >
-              {resolution.url ? <LazyImage src={resolution.url} alt={attachment.fileName} className="max-h-72 max-w-full rounded-lg object-contain" onLoad={() => setImageLoaded(true)} />
-                : resolution.loading ? <Skeleton aria-label={`Loading ${attachment.fileName}`} className="absolute inset-0 rounded-lg motion-reduce:animate-none" />
-                : <ImageOffIcon className="m-auto size-7 text-muted-foreground" />}
+              {resolution.url ? <LazyImage src={resolution.url} alt={attachment.fileName} className="max-h-72 max-w-full rounded-lg object-contain" onLoad={() => setImageLoaded(true)} onError={() => { setImageLoaded(false); onImageError(attachment.storageKey) }} />
+                : <Skeleton aria-label={`Loading ${attachment.fileName}`} className="absolute inset-0 rounded-lg motion-reduce:animate-none" />}
             </button>
           )}
-          {canOpen ? (
+          {canOpen && !resolution.error ? (
             <Button type="button" size="icon-sm" variant="secondary" aria-label={saveLabel} title={saveLabel} disabled={isSaving} onClick={() => void save()}
               className={cn('absolute top-2 right-2 shadow-sm transition-opacity focus-visible:opacity-100 group-hover/media:opacity-100 pointer-coarse:hidden', !isSaving && 'opacity-0')}>
               {isSaving ? <Loader2Icon className="animate-spin" /> : <DownloadIcon />}
@@ -181,7 +185,7 @@ export function AttachmentListItem({ originId, attachment, resolution, thumbnail
         </div>
       ) : null}
 
-      {kind === 'image' && !resolution.error ? null : (
+      {kind === 'image' ? null : (
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
@@ -211,10 +215,6 @@ export function AttachmentListItem({ originId, attachment, resolution, thumbnail
               disabled={!canOpen}
               onClick={() => {
                 if (!resolution.url) return
-                if (kind === 'image') {
-                  onOpenImage({ url: resolution.url, fileName: attachment.fileName })
-                  return
-                }
                 if (kind === 'video') {
                   popOut()
                   return

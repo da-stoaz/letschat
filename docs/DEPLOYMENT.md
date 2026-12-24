@@ -30,7 +30,12 @@ Topology overlays:
 - Cloudflare Tunnel: `docker-compose.prod.tunnel.yml`
 - Caddy reverse proxy: `docker-compose.prod.caddy.yml`
 
-These two Compose files and `.env` are the whole deployment: every
+Optional, on top of either (or of the base file alone):
+
+- `docker-compose.prod.nas.yml` — keeps uploaded files on a NAS; see
+  [Files on a NAS](#files-on-a-nas).
+
+The base file, your overlay and `.env` are the whole deployment: every
 configuration file (Caddy, LiveKit, SpacetimeDB) is inline. `COMPOSE_FILE` in
 `.env` names the files, so every command below is plain `docker compose …`.
 Download them from a release, never from `main`: each release attaches the
@@ -259,6 +264,8 @@ wget -O docker-compose.prod.base.yml https://github.com/da-stoaz/letschat/releas
 wget -O docker-compose.prod.<track>.yml https://github.com/da-stoaz/letschat/releases/latest/download/docker-compose.prod.<track>.yml
 docker compose pull && docker compose up -d
 ```
+
+If you use `docker-compose.prod.nas.yml`, download that one the same way.
 
 Releases before 1.9.0 also bind-mounted `livekit/config.prod.yaml`,
 `spacetimedb/config.prod.toml` and `deploy/caddy/Caddyfile`. Those are inline
@@ -679,6 +686,88 @@ Stop Core API during any destructive SpacetimeDB reset. Restore the chat-domain
 data and run the reference rebuild before starting it again; this prevents an
 in-flight deletion claim from outliving the SpacetimeDB tombstone table.
 
+## Files on a NAS
+
+`docker-compose.prod.nas.yml` moves MinIO's files (attachments and derived video
+files) to an NFS share. PostgreSQL and SpacetimeDB stay on the server; don't put
+those on a network share.
+
+1. On the NAS, create an empty folder, share it over NFS and give the server's
+   IP, and only that, read and write access: NFS has no password and no
+   encryption. "Squash all users" is fine.
+   `showmount -e <NAS IP>` (package `nfs-common`) prints the path for `NAS_PATH`.
+2. Next to your other Compose files, download the overlay from the release you run:
+
+   ```bash
+   wget https://github.com/da-stoaz/letschat/releases/latest/download/docker-compose.prod.nas.yml
+   ```
+
+3. In `.env`, add it to the end of `COMPOSE_FILE` and set the share:
+
+   ```bash
+   COMPOSE_FILE=docker-compose.prod.base.yml:docker-compose.prod.<track>.yml:docker-compose.prod.nas.yml
+   NAS_HOST=192.168.1.50
+   NAS_PATH=/var/nfs/shared/letschat
+   ```
+
+4. Run `docker compose up -d`.
+
+On that first start Compose stops MinIO and `files-to-nas` copies the existing
+files, then MinIO starts on the NAS. Attachments are unavailable during the copy;
+chat and calls keep working. If the copy fails, MinIO stays stopped and
+`docker compose logs files-to-nas` says why. Fix it and run `docker compose up -d`
+again, or remove the overlay from `COMPOSE_FILE` to return to the local files.
+Later starts skip the copy: the marker `.letschat-files` in the NAS folder
+records that it is done.
+
+The admin dashboard then shows "Files are stored on: NAS (address)". It names the
+configured NAS and doesn't check its health. The address is a tag on the MinIO
+bucket, which `minio-init` sets on every `docker compose up -d`.
+
+**Freeing the local disk.** The originals stay in the `minio_data` volume. Once
+old and new attachments open, delete them (the prefix is your project name,
+usually the folder's):
+
+```bash
+docker volume ls -q | grep minio_data
+docker compose down
+docker volume rm letschat_minio_data
+docker compose up -d
+```
+
+**When the NAS is away.** Uploads and downloads wait and continue when it
+returns. The share is mounted by Docker, so MinIO never writes to the local disk
+instead. If the server boots before the NAS, MinIO can't start and Docker does
+not retry it; run `docker compose up -d` once the NAS is up. To automate that,
+add this to `crontab -e`, with your folder:
+`@reboot sleep 300 && cd ~/letschat && docker compose up -d`.
+
+**Changing `NAS_HOST` or `NAS_PATH`.** To move to another folder or NAS, stop the
+stack and copy everything first, including the hidden `.minio.sys` and
+`.letschat-files`; without the marker, the old local files would be copied there
+instead. Compose then asks to recreate the volume and warns that data will be
+lost. Answer `y`: only Docker's pointer to the share is replaced, the files on
+the NAS stay.
+
+**Going back.** Removing the overlay returns to the local volume, which lacks
+everything uploaded since the move. Copy the NAS folder back into it first if you
+need those files. The dashboard then still names the NAS, because its tag was
+copied too; remove it once MinIO runs on the local volume:
+
+```bash
+docker compose exec minio sh -c 'mc alias set s http://localhost:44390 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" && mc tag remove s/letschat-files'
+```
+
+**NFS version.** NFS 3 is the default because practically every NAS offers it.
+For a NAS with NFS 4 only, set `NAS_NFS_OPTIONS=nfsvers=4.1,hard,noatime`;
+`NAS_PATH` may then be shorter, since NFS 4 paths start at the server's root export.
+
+MinIO's community docs [don't guarantee consistency on
+NFS](https://min.io/docs/minio/linux/operations/install-deploy-manage/deploy-minio-single-node-single-drive.html).
+One MinIO on a share nobody else writes to avoids the usual cause, several
+machines changing the same files. Keep that folder for LetsChat only and back it
+up; RAID is not a backup.
+
 ## Troubleshooting: file and profile-picture uploads fail silently
 
 **Symptom:** in production a profile picture or chat attachment never uploads.
@@ -870,7 +959,8 @@ attachment links):
 - `postgres_data` — accounts, system config, audit log, upload registry, and
   the `archive` database with the chat copy
 - `spacetimedb_home` — live chat data
-- `minio_data` — attachments and derived video files
+- `minio_data` — attachments and derived video files (with
+  [Files on a NAS](#files-on-a-nas): the NAS folder instead)
 - `core_api_data` — the generated OIDC signing key and service identities
 - `module_init_home` — the module owner identity (see the warning above)
 - `archive_worker_data` — the archive worker's identity
