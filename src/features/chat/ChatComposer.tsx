@@ -3,10 +3,12 @@ import { CheckIcon, Loader2Icon, PaperclipIcon, PencilIcon, SendHorizonalIcon, X
 import { reducers } from '../../lib/spacetimedb'
 import { cancelUpload, isBlockedMimeType, type UploadScope } from '../../lib/uploads'
 import type { Identity } from '../../types/domain'
-import { EMPTY_DRAFT, useComposerStore, type QueuedFile, type UploadStage } from '../../stores/composerStore'
+import { EMPTY_DRAFT, useComposerStore, type QueuedFile } from '../../stores/composerStore'
 import { submitComposer, shouldSubmitOnEnter, type ChatComposerSubmitPayload } from './submitComposer'
 import { useTouchInput } from '../../hooks/useTouchInput'
 import { TypingIndicator } from './TypingIndicator'
+import { UploadProgress } from './UploadProgress'
+import { formatFileSize } from './components/attachments/attachmentUtils'
 import { getClipboardFiles } from './clipboardFiles'
 import { composeMessageWithAttachments } from './attachmentPayload'
 import { Button } from '@/components/ui/button'
@@ -34,36 +36,6 @@ function fileIdentity(file: File): string {
   return `${file.name}:${file.size}:${file.lastModified}`
 }
 
-function formatFileSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`
-  const units = ['KB', 'MB', 'GB']
-  let value = bytes / 1024
-  let index = 0
-  while (value >= 1024 && index < units.length - 1) {
-    value /= 1024
-    index += 1
-  }
-  const precision = value >= 100 ? 0 : value >= 10 ? 1 : 2
-  return `${value.toFixed(precision)} ${units[index]}`
-}
-
-function stageLabel(stage: UploadStage): string {
-  switch (stage) {
-    case 'requesting':
-      return 'Requesting URL…'
-    case 'uploading':
-      return 'Uploading…'
-    case 'confirming':
-      return 'Finalizing…'
-    case 'done':
-      return 'Uploaded'
-    case 'failed':
-      return 'Failed'
-    default:
-      return ''
-  }
-}
-
 export function ChatComposer({
   scopeKey,
   onSubmit,
@@ -84,7 +56,8 @@ export function ChatComposer({
   const lastTypingPulseMsRef = useRef(0)
   const touch = useTouchInput()
   const draft = useComposerStore(s => s.drafts[scopeKey] ?? EMPTY_DRAFT)
-  const { text: value, files: queuedFiles, stages: uploadStageByFileId, progress: uploadProgressByFileId, error: localError, submitting, outgoing, editing } = draft
+  const { text: value, files: queuedFiles, stages: uploadStageByFileId, error: localError, submitting, outgoing, editing } = draft
+  const uploadedCount = outgoing?.files.filter(entry => outgoing.stages[entry.id] === 'done').length ?? 0
   const [savingEdit, setSavingEdit] = useState(false)
   const endEdit = () => useComposerStore.getState().endEdit(scopeKey)
   const updateDraft = (patch: Partial<typeof draft>) => useComposerStore.getState().update(scopeKey, patch)
@@ -245,9 +218,6 @@ export function ChatComposer({
         <div className="flex max-h-[min(128px,calc(var(--app-height,100dvh)/4))] flex-wrap items-center gap-1.5 overflow-y-auto rounded-lg border border-border/70 bg-muted/20 p-1.5">
           {queuedFiles.map((entry) => {
             const stage = uploadStageByFileId[entry.id]
-            const progressFraction = uploadProgressByFileId[entry.id] ?? 0
-            const showProgress = stage === 'uploading' || stage === 'confirming'
-            const progressPercent = Math.round(progressFraction * 100)
             return (
               <div
                 key={entry.id}
@@ -256,13 +226,9 @@ export function ChatComposer({
                 <span className="inline-flex w-full min-w-0 flex-wrap items-center gap-2">
                   <span className="truncate">{entry.file.name}</span>
                   <span className="shrink-0 text-muted-foreground">{formatFileSize(entry.file.size)}</span>
-                  {stage ? (
-                    <span className="inline-flex items-center gap-1 text-muted-foreground">
-                      {stage !== 'done' && stage !== 'failed' ? <Loader2Icon className="size-3 animate-spin" /> : null}
-                      {stageLabel(stage)}
-                    </span>
+                  {stage === 'done' || stage === 'failed' ? (
+                    <span className="text-muted-foreground">{stage === 'done' ? 'Uploaded' : 'Failed'}</span>
                   ) : null}
-                  {showProgress ? <span className="shrink-0 text-muted-foreground">{progressPercent}%</span> : null}
                   <button
                     type="button"
                     className="ml-auto inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
@@ -282,24 +248,21 @@ export function ChatComposer({
                     <XIcon className="size-3.5" />
                   </button>
                 </span>
-                {showProgress ? (
-                  <span className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-                    <span
-                      className="block h-full rounded-full bg-primary transition-all duration-150 ease-out"
-                      style={{ width: `${progressPercent}%` }}
-                    />
-                  </span>
-                ) : null}
               </div>
             )
           })}
         </div>
       ) : null}
 
-      {!editing && outgoing && <div className="max-h-32 overflow-y-auto rounded-lg bg-muted/30 p-2 text-sm">
-        <p role="status" className="font-medium">{submitting ? 'Sending previous message…' : 'Previous message not sent'}</p>
+      {!editing && outgoing && <div className="max-h-40 space-y-1.5 overflow-y-auto rounded-lg bg-muted/30 p-2.5 text-sm">
+        <p role="status" className="font-medium">
+          {submitting ? 'Sending message' : 'Message not sent'}
+          {outgoing.files.length > 1 ? <span className="font-normal text-muted-foreground"> · {uploadedCount} of {outgoing.files.length} files uploaded</span> : null}
+        </p>
         {outgoing.text && <p className="line-clamp-2 break-words text-muted-foreground">{outgoing.text}</p>}
-        {outgoing.files.map(entry => <p key={entry.id} className="truncate text-xs text-muted-foreground">{entry.file.name} · {stageLabel(outgoing.stages[entry.id])} {outgoing.progress[entry.id] !== undefined ? `${Math.round(outgoing.progress[entry.id] * 100)}%` : ''}</p>)}
+        {/* Finished files leave the list, so the one uploading stays on top. */}
+        {outgoing.files.filter(entry => outgoing.stages[entry.id] !== 'done').map(entry =>
+          <UploadProgress key={entry.id} file={entry.file} stage={outgoing.stages[entry.id]} fraction={outgoing.progress[entry.id]} />)}
         {outgoing.error && <>
           <p role="alert" className="text-destructive">{outgoing.error}</p>
           <div className="mt-1 flex gap-2">
