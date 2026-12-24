@@ -22,14 +22,25 @@ import { GITHUB_REPO } from "@/lib/site";
   <section class="space-y-7 min-w-0">
     <article class="step-card p-7 space-y-4">
       <h2 class="text-2xl font-semibold tracking-tight">Before you start</h2>
+      <p class="guide-prose">Check these three things first:</p>
       <ul class="list-disc pl-5 guide-prose space-y-1.5">
-        <li>A running LetsChat server, set up with either path or behind your own proxy.</li>
-        <li>A NAS on the same network that offers NFS: UniFi, Synology, QNAP, TrueNAS and most others.</li>
-        <li>A fixed IP address for the NAS, set as a DHCP reservation in your router.</li>
+        <li>
+          Your LetsChat server is already running. It doesn't matter whether you set it up with{" "}
+          <a class="link" href="/self-hosting/cloudflare-tunnel">Cloudflare Tunnel</a>,{" "}
+          <a class="link" href="/self-hosting/caddy">Caddy</a> or your own reverse proxy.
+        </li>
+        <li>
+          Your NAS is on the same network as the server and supports NFS, a protocol for sharing folders
+          over the network. UniFi, Synology, QNAP, TrueNAS and most other NAS systems do.
+        </li>
+        <li>
+          Your NAS always keeps the same IP address. You can set this in your router, where it is usually
+          called a DHCP reservation or a fixed IP.
+        </li>
       </ul>
       <p class="guide-prose">
-        Attachments, avatars and video files move to the NAS. Messages and accounts stay on the server,
-        because databases need a local disk.
+        This guide moves all uploaded files to the NAS: attachments, profile pictures and videos.
+        Messages and accounts stay on the server, because their databases need a local disk.
       </p>
     </article>
 
@@ -60,7 +71,7 @@ import { GITHUB_REPO } from "@/lib/site";
         In <code>.env</code>, add the file to the end of the <code>COMPOSE_FILE</code> line you already
         have, then add your NAS's IP and path:
       </p>
-      <CodeBlock label=".env" code={`# "tunnel" is "caddy" on the Caddy path
+      <CodeBlock label=".env" code={`# If you use Caddy, write "caddy" instead of "tunnel" in this line
 COMPOSE_FILE=docker-compose.prod.base.yml:docker-compose.prod.tunnel.yml:docker-compose.prod.nas.yml
 
 NAS_HOST=192.168.1.50
@@ -72,11 +83,11 @@ NAS_PATH=/var/nfs/shared/letschat`} />
       <CodeBlock label="terminal" code={`docker compose up -d`} />
       <p class="guide-prose">
         The first start copies your existing files to the NAS. Attachments are unavailable until the
-        copy is done; chat and calls keep working. Later starts skip it.
+        copy is done, but chat and calls keep working. Later starts skip the copy.
       </p>
       <p class="guide-prose">
         Then open an old attachment and upload a new one. The admin dashboard now names your NAS under
-        "Files are stored on". If something is wrong, this says what:
+        "Files are stored on". If something doesn't work, this command shows what went wrong:
       </p>
       <CodeBlock label="terminal" code={`docker compose logs files-to-nas`} />
       <Callout type="note" title="Changed your mind?">
