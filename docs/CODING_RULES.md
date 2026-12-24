@@ -49,3 +49,6 @@
   `UnavailableButton`: dashed outline, the crossed-out icon, text that names
   the state ("No camera"), and the reason in a tooltip and to screen readers.
   Never leave such a control clickable only to fail.
+- Never show the browser's broken-image icon. While media loads, a skeleton
+  fills its box; when it fails, the same box says so and offers Retry
+  (`LazyImage`, `ImageUnavailable`).

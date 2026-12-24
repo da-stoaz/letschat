@@ -88,3 +88,9 @@ compare **Connecting** (faded, temporarily disabled) with **No camera** and
 **No screen capture** (dashed, crossed-out icon, reason on hover and focus).
 **Blocked by system** shows the desktop app's error with its "Open privacy
 settings" action (a no-op here). It captures nothing and uses no backend.
+
+Open `/tests/ui/attachments.html` for chat pictures with simulated file storage.
+Offline, every tile shows its name, "Can't load right now", Retry and Save, also
+in the narrow phone grid. Click **Storage is offline** to bring it back, then one
+Retry: all pictures of that message load. The others follow by themselves, after
+5 seconds at first and up to two minutes later. `?loading` shows the skeletons.

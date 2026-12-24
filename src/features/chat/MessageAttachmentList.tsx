@@ -33,7 +33,7 @@ export function MessageAttachmentList({ messageKey, attachments }: { messageKey:
   const [previewPdf, setPreviewPdf] = useState<PreviewFile | null>(null)
   const [previewText, setPreviewText] = useState<PreviewFile | null>(null)
   const uniqueAttachments = useMemo(() => dedupeAttachments(attachments), [attachments])
-  const { getResolution, retry } = useAttachmentResolver(uniqueAttachments)
+  const { getResolution, markFailed, retry } = useAttachmentResolver(uniqueAttachments)
   const imageAttachments = useMemo(
     () => uniqueAttachments.filter((attachment) => getAttachmentKind(attachment.mimeType) === 'image'),
     [uniqueAttachments],
@@ -71,6 +71,7 @@ export function MessageAttachmentList({ messageKey, attachments }: { messageKey:
             items={imageGridItems}
             onOpen={(index) => setPreviewImageIndex(index)}
             onRetry={retry}
+            onImageError={markFailed}
           />
         ) : null}
 
@@ -86,6 +87,7 @@ export function MessageAttachmentList({ messageKey, attachments }: { messageKey:
                 : null
             }
             onRetry={retry}
+            onImageError={markFailed}
             onOpenImage={(image) => {
               const index = imageGridItems.findIndex((item) => item.fileName === image.fileName && item.url === image.url)
               setPreviewImageIndex(index >= 0 ? index : 0)
@@ -102,6 +104,7 @@ export function MessageAttachmentList({ messageKey, attachments }: { messageKey:
             images={shouldUseImageGrid ? imageGridItems : imageGridItems.length === 1 ? imageGridItems : []}
             initialIndex={previewImageIndex}
             onClose={() => setPreviewImageIndex(null)}
+            onImageError={markFailed}
           />
         ) : null}
         {previewPdf ? <AttachmentPdfLightbox key={previewPdf.url} pdf={previewPdf} onClose={() => setPreviewPdf(null)} /> : null}
